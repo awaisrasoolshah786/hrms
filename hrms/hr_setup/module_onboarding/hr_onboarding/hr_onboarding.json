@@ -12,7 +12,7 @@
  "doctype": "Module Onboarding",
  "idx": 0,
  "is_complete": 0,
- "modified": "2026-10-05 12:00:00.000000",
+ "modified": "2026-12-02 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "HR Setup",
  "name": "HR Onboarding",
@@ -55,5 +55,5 @@
    "step": "Complete Performance Onboarding"
   }
  ],
- "title": "Get to know Frappe HR"
+ "title": "Get to know Inflixer HR"
 }
