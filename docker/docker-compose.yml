@@ -1,30 +1,36 @@
-version: "3.8" # Updated version
 services:
   mariadb:
-    image: mariadb:10.8
+    image: ${MARIADB_IMAGE:-mariadb:10.8}
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --skip-character-set-client-handshake
       - --skip-innodb-read-only-compressed # Temporary fix for MariaDB 10.6
     environment:
-      MYSQL_ROOT_PASSWORD: 123
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in docker/.env}
     volumes:
       - mariadb-data:/var/lib/mysql
 
   redis:
-    image: redis:alpine
+    image: ${REDIS_IMAGE:-redis:alpine}
 
   frappe:
-    image: frappe/bench:latest
+    image: ${FRAPPE_IMAGE:-frappe/bench:latest}
     command: bash /workspace/init.sh
     environment:
       - SHELL=/bin/bash
+      - DB_ROOT_PASSWORD=${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in docker/.env}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in docker/.env}
+      - SITE_NAME=${SITE_NAME:-hrms.localhost}
+      - FRAPPE_BRANCH=${FRAPPE_BRANCH:-develop}
+      - ERPNEXT_BRANCH=${ERPNEXT_BRANCH:-develop}
+      - DEVELOPER_MODE=${DEVELOPER_MODE:-1}
     working_dir: /home/frappe
     volumes:
       - .:/workspace
+      - ..:/hrms-src
     ports:
-      - 8000:8000
+      - ${WEB_PORT:-8000}:8000
       - 9000:9000
 
 volumes:

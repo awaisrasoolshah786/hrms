@@ -21,3 +21,6 @@ hrms/public/frontend
 hrms/www/hrms.html
 hrms/public/roster
 hrms/www/roster.html
+
+# Docker local settings (secrets)
+docker/.env
