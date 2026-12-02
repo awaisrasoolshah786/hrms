@@ -27,9 +27,23 @@ def after_install():
 	create_default_role_profiles()
 	run_post_install_patches()
 	add_default_hr_permissions()
+	remove_onboarding_videos()
 
 	if is_new_hr_site():
 		set_hrms_as_default_app()
+
+
+def remove_onboarding_videos():
+	"""Clear tutorial video links from all onboarding steps (HRMS, ERPNext and Frappe).
+
+	Runs after install and after every migrate, because migrate re-syncs
+	onboarding steps from each app's JSON and would bring the videos back.
+	"""
+	frappe.db.sql(
+		"""UPDATE `tabOnboarding Step`
+		SET intro_video_url = NULL, video_url = NULL
+		WHERE IFNULL(intro_video_url, '') != '' OR IFNULL(video_url, '') != ''"""
+	)
 
 
 def before_uninstall():
