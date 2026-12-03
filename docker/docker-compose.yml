@@ -29,9 +29,13 @@ services:
     volumes:
       - .:/workspace
       - ..:/hrms-src
+      # Keeps the bench (frappe, erpnext, hrms, site files) when the container is recreated,
+      # so init.sh does not have to download and set everything up again.
+      - frappe-home:/home/frappe
     ports:
       - ${WEB_PORT:-8000}:8000
       - 9000:9000
 
 volumes:
   mariadb-data:
+  frappe-home:

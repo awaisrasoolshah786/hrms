@@ -1,14 +1,25 @@
 #!/bin/bash
 # Settings (passwords, site name, branches) come from docker/.env via docker-compose.yml
 
-if [ -d "/home/frappe/frappe-bench/apps/frappe" ]; then
+BENCH_DIR=/home/frappe/frappe-bench
+# Written as the last setup step, so its presence means the setup finished.
+SETUP_DONE="$BENCH_DIR/.setup-complete"
+
+if [ -f "$SETUP_DONE" ]; then
     echo "Bench already exists, skipping init"
-    cd frappe-bench
+    cd "$BENCH_DIR"
     bench start
     exit 0
-else
-    echo "Creating new bench..."
 fi
+
+if [ -d "$BENCH_DIR" ]; then
+    echo "Removing unfinished bench from an earlier failed setup..."
+    rm -rf "$BENCH_DIR"
+fi
+echo "Creating new bench..."
+
+# Stop at the first failed step instead of continuing with a broken bench.
+set -e
 
 # New MariaDB client requires SSL by default; the mariadb:10.8 server has none
 printf '[client]\nskip-ssl\n' > ~/.my.cnf
@@ -47,4 +58,5 @@ bench --site "$SITE_NAME" enable-scheduler
 bench --site "$SITE_NAME" clear-cache
 bench use "$SITE_NAME"
 
+touch "$SETUP_DONE"
 bench start
