@@ -1,0 +1,191 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "screenshot_uid",
+  "employee",
+  "employee_name",
+  "device",
+  "work_session",
+  "column_break_shot",
+  "captured_at",
+  "activity_state",
+  "application_name",
+  "upload_status",
+  "uploaded_at",
+  "file_section",
+  "file_size_bytes",
+  "width",
+  "height",
+  "column_break_file",
+  "drive_file_id",
+  "file_url"
+ ],
+ "fields": [
+  {
+   "fieldname": "screenshot_uid",
+   "fieldtype": "Data",
+   "label": "Screenshot ID",
+   "read_only": 1,
+   "unique": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "read_only": 1,
+   "search_index": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "fetch_from": "employee.employee_name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "device",
+   "fieldtype": "Link",
+   "label": "Device",
+   "read_only": 1,
+   "options": "Monitoring Device"
+  },
+  {
+   "fieldname": "work_session",
+   "fieldtype": "Link",
+   "label": "Work Session",
+   "read_only": 1,
+   "options": "Monitoring Work Session",
+   "search_index": 1
+  },
+  {
+   "fieldname": "column_break_shot",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "captured_at",
+   "fieldtype": "Datetime",
+   "label": "Taken At",
+   "read_only": 1,
+   "search_index": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "activity_state",
+   "fieldtype": "Select",
+   "label": "State",
+   "read_only": 1,
+   "options": "active\nidle\nbreak"
+  },
+  {
+   "fieldname": "application_name",
+   "fieldtype": "Data",
+   "label": "Application",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "upload_status",
+   "fieldtype": "Select",
+   "label": "Upload",
+   "read_only": 1,
+   "options": "pending\nuploaded",
+   "default": "pending",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "uploaded_at",
+   "fieldtype": "Datetime",
+   "label": "Uploaded At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "file_section",
+   "fieldtype": "Section Break",
+   "label": "File"
+  },
+  {
+   "fieldname": "file_size_bytes",
+   "fieldtype": "Int",
+   "label": "Size (bytes)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "width",
+   "fieldtype": "Int",
+   "label": "Width",
+   "read_only": 1
+  },
+  {
+   "fieldname": "height",
+   "fieldtype": "Int",
+   "label": "Height",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_file",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "drive_file_id",
+   "fieldtype": "Data",
+   "label": "Google Drive File ID",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "file_url",
+   "fieldtype": "Data",
+   "label": "Stored File",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Used only while Google Drive is not set up."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Monitoring",
+ "name": "Monitoring Screenshot",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  }
+ ],
+ "sort_field": "captured_at",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "field:screenshot_uid",
+ "in_create": 1,
+ "track_changes": 0
+}

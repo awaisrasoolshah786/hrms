@@ -1,0 +1,58 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "screenshots_enabled",
+  "screenshot_interval_seconds"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "fetch_from": "employee.employee_name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "screenshots_enabled",
+   "fieldtype": "Check",
+   "label": "Take Screenshots",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "screenshot_interval_seconds",
+   "fieldtype": "Int",
+   "label": "Screenshot Every (seconds)",
+   "default": "60",
+   "in_list_view": 1,
+   "description": "10 to 600 seconds."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Monitoring",
+ "name": "Monitoring Employee Rule",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

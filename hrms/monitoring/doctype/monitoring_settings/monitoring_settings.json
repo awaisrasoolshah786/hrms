@@ -1,0 +1,313 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "signout_password",
+  "column_break_general",
+  "day_start_hour",
+  "device_token_days",
+  "screenshots_section",
+  "screenshots_enabled",
+  "screenshot_interval_seconds",
+  "column_break_shots",
+  "screenshot_max_mb",
+  "rules_section",
+  "employee_rules",
+  "drive_section",
+  "drive_help",
+  "drive_client_id",
+  "drive_client_secret",
+  "column_break_drive",
+  "drive_refresh_token",
+  "drive_folder_id",
+  "slack_section",
+  "slack_webhook_url",
+  "slack_channel_name",
+  "column_break_slack",
+  "slack_daily_enabled",
+  "slack_daily_time",
+  "slack_weekly_enabled",
+  "slack_monthly_enabled",
+  "slack_daily_last_date",
+  "slack_weekly_last_start",
+  "slack_monthly_last_start",
+  "desktop_section",
+  "desktop_installer",
+  "desktop_app_version",
+  "column_break_desktop",
+  "desktop_installer_size",
+  "desktop_installer_sha256",
+  "desktop_installer_name",
+  "desktop_installer_drive_id",
+  "desktop_download_link"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enable Employee Monitoring",
+   "default": "1",
+   "description": "When off, the desktop app cannot sign in or send data."
+  },
+  {
+   "fieldname": "signout_password",
+   "fieldtype": "Password",
+   "label": "Desktop Sign-out Password",
+   "description": "Needed on an employee's laptop to sign out of the desktop app. Without it, signing out is not possible."
+  },
+  {
+   "fieldname": "column_break_general",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "day_start_hour",
+   "fieldtype": "Int",
+   "label": "Work Day Starts At (hour)",
+   "default": "12",
+   "description": "Reports count a work day from this hour (0-23) to the same hour next day. 0 is midnight; 12 suits a night shift."
+  },
+  {
+   "fieldname": "device_token_days",
+   "fieldtype": "Int",
+   "label": "Desktop Sign-in Valid For (days)",
+   "default": "0",
+   "description": "0: the desktop app stays signed in until it signs out."
+  },
+  {
+   "fieldname": "screenshots_section",
+   "fieldtype": "Section Break",
+   "label": "Screenshots"
+  },
+  {
+   "fieldname": "screenshots_enabled",
+   "fieldtype": "Check",
+   "label": "Take Screenshots",
+   "default": "1"
+  },
+  {
+   "fieldname": "screenshot_interval_seconds",
+   "fieldtype": "Int",
+   "label": "Screenshot Every (seconds)",
+   "default": "60"
+  },
+  {
+   "fieldname": "column_break_shots",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "screenshot_max_mb",
+   "fieldtype": "Int",
+   "label": "Largest Screenshot (MB)",
+   "default": "10"
+  },
+  {
+   "fieldname": "rules_section",
+   "fieldtype": "Section Break",
+   "label": "Per Employee",
+   "collapsible": 0
+  },
+  {
+   "fieldname": "employee_rules",
+   "fieldtype": "Table",
+   "label": "Screenshot Settings per Employee",
+   "options": "Monitoring Employee Rule"
+  },
+  {
+   "fieldname": "drive_section",
+   "fieldtype": "Section Break",
+   "label": "Google Drive",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "drive_help",
+   "fieldtype": "HTML",
+   "options": ""
+  },
+  {
+   "fieldname": "drive_client_id",
+   "fieldtype": "Data",
+   "label": "OAuth Client ID"
+  },
+  {
+   "fieldname": "drive_client_secret",
+   "fieldtype": "Password",
+   "label": "OAuth Client Secret"
+  },
+  {
+   "fieldname": "column_break_drive",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "drive_refresh_token",
+   "fieldtype": "Password",
+   "label": "Refresh Token"
+  },
+  {
+   "fieldname": "drive_folder_id",
+   "fieldtype": "Data",
+   "label": "Screenshots Folder ID",
+   "description": "The Drive folder that holds a folder per employee."
+  },
+  {
+   "fieldname": "slack_section",
+   "fieldtype": "Section Break",
+   "label": "Slack Reports",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "slack_webhook_url",
+   "fieldtype": "Password",
+   "label": "Slack Webhook URL",
+   "length": 500
+  },
+  {
+   "fieldname": "slack_channel_name",
+   "fieldtype": "Data",
+   "label": "Channel Name",
+   "description": "Only shown here, as a reminder."
+  },
+  {
+   "fieldname": "column_break_slack",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "slack_daily_enabled",
+   "fieldtype": "Check",
+   "label": "Send Daily Report"
+  },
+  {
+   "fieldname": "slack_daily_time",
+   "fieldtype": "Time",
+   "label": "Daily Report Time",
+   "default": "12:00:00",
+   "depends_on": "slack_daily_enabled"
+  },
+  {
+   "fieldname": "slack_weekly_enabled",
+   "fieldtype": "Check",
+   "label": "Send Weekly Report",
+   "description": "On Monday, for the week before."
+  },
+  {
+   "fieldname": "slack_monthly_enabled",
+   "fieldtype": "Check",
+   "label": "Send Monthly Report",
+   "description": "On the 1st, for the month before."
+  },
+  {
+   "fieldname": "slack_daily_last_date",
+   "fieldtype": "Date",
+   "label": "Daily Report Last Sent",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "slack_weekly_last_start",
+   "fieldtype": "Date",
+   "label": "Weekly Report Last Sent",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "slack_monthly_last_start",
+   "fieldtype": "Date",
+   "label": "Monthly Report Last Sent",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "desktop_section",
+   "fieldtype": "Section Break",
+   "label": "Desktop App Update",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "desktop_installer",
+   "fieldtype": "Attach",
+   "label": "Installer (.exe)",
+   "description": "Upload a new Team Workspace installer: it is saved in Google Drive (when set up), employees download it from /desktop-app, and every laptop updates itself to it."
+  },
+  {
+   "fieldname": "desktop_app_version",
+   "fieldtype": "Data",
+   "label": "Version",
+   "description": "The installer's version, like 1.4.0."
+  },
+  {
+   "fieldname": "column_break_desktop",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "desktop_installer_size",
+   "fieldtype": "Int",
+   "label": "Size (bytes)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "desktop_installer_sha256",
+   "fieldtype": "Data",
+   "label": "SHA-256",
+   "read_only": 1
+  },
+  {
+   "fieldname": "desktop_installer_name",
+   "fieldtype": "Data",
+   "label": "Published File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "desktop_installer_drive_id",
+   "fieldtype": "Data",
+   "label": "Google Drive File ID",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "desktop_download_link",
+   "fieldtype": "HTML",
+   "label": "Download Link",
+   "options": ""
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Monitoring",
+ "name": "Monitoring Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 1,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1,
+ "description": "Employee Monitoring: the desktop app, screenshots (Google Drive), Slack reports and desktop app updates."
+}

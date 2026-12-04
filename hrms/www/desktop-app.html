@@ -1,0 +1,55 @@
+{% extends "templates/web.html" %}
+
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block title %}{{ _("Desktop App") }}{% endblock %}
+
+{% block page_content %}
+<style>
+	body { background-color: var(--subtle-fg); font-size: var(--text-base); }
+	.desktop-app-card {
+		max-width: 560px; margin: 48px auto; padding: 32px; background: var(--fg-color);
+		border: 1px solid var(--border-color); border-radius: var(--border-radius-lg);
+	}
+	.desktop-app-card h2 { font-size: var(--text-2xl); margin-bottom: 4px; }
+	.desktop-app-card ol { padding-left: 20px; margin: 16px 0 0; }
+	.desktop-app-card li { margin-bottom: 8px; }
+</style>
+
+<div class="desktop-app-card">
+	<h2>{{ _("Team Workspace Desktop App") }}</h2>
+	<p class="text-muted">
+		{% if info.employee %}
+			{{ info.employee.employee_name | e }} ({{ info.employee.name | e }})
+		{% else %}
+			{{ info.user | e }}
+		{% endif %}
+	</p>
+
+	{% if not info.allowed %}
+		<div class="alert alert-warning">
+			{{ _("Your account is not linked to an active employee yet. Ask HR to link your user to your Employee record, then open this page again.") }}
+		</div>
+	{% elif not info.enabled %}
+		<div class="alert alert-warning">{{ _("Employee monitoring is turned off. Contact HR.") }}</div>
+	{% elif not info.published %}
+		<div class="alert alert-warning">{{ _("The desktop app has not been published yet. Contact HR.") }}</div>
+	{% else %}
+		<a class="btn btn-primary btn-lg" href="/api/method/hrms.monitoring.api.download_desktop_app">
+			{{ _("Download for Windows") }}
+		</a>
+		<div class="text-muted small" style="margin-top: 8px">
+			{{ _("Version {0}").format(info.version | e) }} · {{ info.size_mb }} MB
+		</div>
+		<ol>
+			<li>{{ _("Open the downloaded file and install the app.") }}</li>
+			<li>{{ _("Sign in with your HRMS email and password:") }} <b>{{ info.user | e }}</b></li>
+			<li>{{ _("Press Check In when you start work, and Check Out when you finish.") }}</li>
+		</ol>
+		<p class="text-muted small" style="margin-top: 16px">
+			{{ _("The app updates itself when HR publishes a new version.") }}
+		</p>
+	{% endif %}
+</div>
+{% endblock %}

@@ -51,7 +51,11 @@ app_include_icons = ["/assets/hrms/icons/module-icons.svg"]
 
 # include js in doctype views
 doctype_js = {
-	"Employee": ["public/js/erpnext/employee.js", "public/js/erpnext/employee_overview.js"],
+	"Employee": [
+		"public/js/erpnext/employee.js",
+		"public/js/erpnext/employee_overview.js",
+		"public/js/erpnext/employee_monitoring.js",
+	],
 	"Company": "public/js/erpnext/company.js",
 	"Department": "public/js/erpnext/department.js",
 	"Timesheet": "public/js/erpnext/timesheet.js",
@@ -264,6 +268,7 @@ doc_events = {
 scheduler_events = {
 	"all": [
 		"hrms.hr.doctype.interview.interview.send_interview_reminder",
+		"hrms.monitoring.slack.send_scheduled_reports",
 	],
 	"hourly_long": [
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",

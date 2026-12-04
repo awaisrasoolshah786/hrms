@@ -1,0 +1,98 @@
+# Copyright (c) 2026, Inflixer and contributors
+# For license information, please see license.txt
+
+import hashlib
+import re
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+
+from hrms.monitoring.errors import StorageUnavailable
+from hrms.monitoring.storage import delete_from_drive, drive_configured, save_installer_to_drive
+
+
+class MonitoringSettings(Document):
+	def validate(self):
+		if not 0 <= (self.day_start_hour or 0) <= 23:
+			frappe.throw(_("Work Day Starts At must be an hour from 0 to 23."))
+		if (self.device_token_days or 0) < 0:
+			frappe.throw(_("Desktop Sign-in Valid For cannot be negative."))
+		self.screenshot_interval_seconds = self.screenshot_interval_seconds or 60
+		if not 10 <= self.screenshot_interval_seconds <= 600:
+			frappe.throw(_("Screenshot Every must be between 10 and 600 seconds."))
+		if not 1 <= (self.screenshot_max_mb or 0) <= 100:
+			frappe.throw(_("Largest Screenshot must be between 1 and 100 MB."))
+
+		seen = set()
+		for rule in self.employee_rules:
+			if rule.employee in seen:
+				frappe.throw(_("Row {0}: {1} is listed twice.").format(rule.idx, rule.employee))
+			seen.add(rule.employee)
+			if not 10 <= (rule.screenshot_interval_seconds or 0) <= 600:
+				frappe.throw(_("Row {0}: Screenshot Every must be between 10 and 600 seconds.").format(rule.idx))
+
+		if self.drive_folder_id:
+			self.drive_folder_id = self.drive_folder_id.strip()
+			if not re.fullmatch(r"[A-Za-z0-9_-]{10,100}", self.drive_folder_id):
+				frappe.throw(_("Screenshots Folder ID is the last part of the folder's Drive link."))
+
+		self.validate_installer()
+
+	def validate_installer(self):
+		"""A newly uploaded installer goes to Google Drive (when set up) and leaves HRMS's files;
+		without Drive it stays a private HRMS file. Employees download it from /desktop-app."""
+		if not (self.desktop_installer or self.desktop_installer_drive_id):
+			self.desktop_installer_size = 0
+			self.desktop_installer_sha256 = None
+			self.desktop_installer_name = None
+			return
+		if not re.fullmatch(r"\d+\.\d+\.\d+(\.\d+)?", (self.desktop_app_version or "").strip()):
+			frappe.throw(_("Enter the installer's version, like 1.4.0."))
+		self.desktop_app_version = self.desktop_app_version.strip()
+		if not self.desktop_installer:
+			return  # the published installer is in Drive; only the version text may have changed
+		if not self.desktop_installer.lower().endswith(".exe"):
+			frappe.throw(_("The installer must be an .exe file."))
+		if not self.has_value_changed("desktop_installer") and self.desktop_installer_sha256:
+			return
+
+		file = frappe.get_doc("File", {"file_url": self.desktop_installer})
+		if not file.is_private:
+			frappe.throw(_("Upload the installer as a private file."))
+		content = file.get_content()
+		self.desktop_installer_size = len(content)
+		self.desktop_installer_sha256 = hashlib.sha256(content).hexdigest()
+		self.desktop_installer_name = f"Team-Workspace-Setup-{self.desktop_app_version}.exe"
+
+		old_drive_id = self.desktop_installer_drive_id
+		self.desktop_installer_drive_id = None
+		if drive_configured():
+			try:
+				self.desktop_installer_drive_id = save_installer_to_drive(self.desktop_installer_name, content)
+			except StorageUnavailable as error:
+				frappe.throw(str(error), title=_("Google Drive"))
+			# In Drive now: the HRMS copy is deleted once this is saved.
+			self.desktop_installer = None
+			self.flags.installer_file_to_delete = file.name
+		if old_drive_id:
+			delete_from_drive(old_drive_id)
+
+	def on_update(self):
+		if self.flags.installer_file_to_delete:
+			frappe.delete_doc("File", self.flags.installer_file_to_delete, ignore_permissions=True, force=True)
+			self.flags.installer_file_to_delete = None
+
+	@frappe.whitelist()
+	def remove_desktop_app(self):
+		"""Stops offering the desktop app for download and update."""
+		frappe.only_for(("HR Manager", "System Manager"))
+		if self.desktop_installer_drive_id:
+			delete_from_drive(self.desktop_installer_drive_id)
+		if self.desktop_installer:
+			for name in frappe.get_all("File", {"file_url": self.desktop_installer}, pluck="name"):
+				frappe.delete_doc("File", name, ignore_permissions=True, force=True)
+		self.desktop_installer = None
+		self.desktop_installer_drive_id = None
+		self.desktop_app_version = None
+		self.save()
