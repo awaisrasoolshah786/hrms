@@ -297,7 +297,7 @@ class EmployeeMonitoring {
 					{
 						label: __("Worked"),
 						value: duration(report.active_seconds + report.idle_seconds),
-						caption: range,
+						caption: report.from_summary ? __("{0} · saved monthly totals", [range]) : range,
 						icon: "clock",
 					},
 					{ label: __("Active"), value: duration(report.active_seconds), dot: "var(--green-500)" },

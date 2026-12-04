@@ -23,6 +23,13 @@ class MonitoringSettings(Document):
 			frappe.throw(_("Screenshot Every must be between 10 and 600 seconds."))
 		if not 1 <= (self.screenshot_max_mb or 0) <= 100:
 			frappe.throw(_("Largest Screenshot must be between 1 and 100 MB."))
+		self.keep_detail_days = self.keep_detail_days or 60
+		self.keep_summary_days = self.keep_summary_days or 365
+		if self.keep_detail_days < 35:
+			# A month must end and be summarised before its first day's details are deleted.
+			frappe.throw(_("Keep Detailed Data For must be at least 35 days."))
+		if self.keep_summary_days < 31:
+			frappe.throw(_("Keep Monthly Summaries For must be at least 31 days."))
 
 		seen = set()
 		for rule in self.employee_rules:
@@ -82,6 +89,15 @@ class MonitoringSettings(Document):
 		if self.flags.installer_file_to_delete:
 			frappe.delete_doc("File", self.flags.installer_file_to_delete, ignore_permissions=True, force=True)
 			self.flags.installer_file_to_delete = None
+		if drive_configured():
+			# Screenshots kept on the server before Drive was set up move there now, not in an hour.
+			frappe.enqueue(
+				"hrms.monitoring.storage.move_local_screenshots_to_drive",
+				queue="long",
+				job_id="monitoring-move-screenshots",
+				deduplicate=True,
+				enqueue_after_commit=True,
+			)
 
 	@frappe.whitelist()
 	def remove_desktop_app(self):

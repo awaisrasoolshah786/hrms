@@ -151,9 +151,16 @@ def get_employee_report(
 		if last < day or date_diff(last, day) >= report.MAX_CUSTOM_RANGE_DAYS:
 			frappe.throw(_("Choose an end date on or after the start, at most a year later."))
 	now = utcnow()
-	result = report.build_many([doc.name], period, day, day_offset_minutes(day), end_date=last, now=now)[
-		doc.name
-	]
+	result = None
+	if period == "month":
+		# Details older than the retention period are deleted; the month's saved totals remain.
+		from hrms.monitoring.retention import summary_report
+
+		result = summary_report(doc.name, report.period_days("month", day)[0])
+	if result is None:
+		result = report.build_many([doc.name], period, day, day_offset_minutes(day), end_date=last, now=now)[
+			doc.name
+		]
 	device = report.latest_devices([doc.name]).get(doc.name)
 	result["employee"] = _status_row(frappe._dict(doc.as_dict()), device, now)
 	result["leaves"] = _approved_leaves(result["start_date"], result["end_date"], [doc.name])

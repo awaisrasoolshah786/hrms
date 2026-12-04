@@ -34,6 +34,10 @@
   "slack_daily_last_date",
   "slack_weekly_last_start",
   "slack_monthly_last_start",
+  "retention_section",
+  "keep_detail_days",
+  "column_break_retention",
+  "keep_summary_days",
   "desktop_section",
   "desktop_installer",
   "desktop_app_version",
@@ -219,6 +223,30 @@
    "hidden": 1
   },
   {
+   "fieldname": "retention_section",
+   "fieldtype": "Section Break",
+   "label": "Data Retention",
+   "description": "Every night, detailed monitoring data (activity, applications, sessions, events and screenshots, including the screenshots in Google Drive) older than this is deleted. Before that, each employee's monthly totals are saved, so month reports still show."
+  },
+  {
+   "fieldname": "keep_detail_days",
+   "fieldtype": "Int",
+   "label": "Keep Detailed Data For (days)",
+   "default": "60",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_retention",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "keep_summary_days",
+   "fieldtype": "Int",
+   "label": "Keep Monthly Summaries For (days)",
+   "default": "365",
+   "non_negative": 1
+  },
+  {
    "fieldname": "desktop_section",
    "fieldtype": "Section Break",
    "label": "Desktop App Update",
@@ -274,7 +302,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 12:00:00.000000",
+ "modified": "2026-12-04 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Monitoring",
  "name": "Monitoring Settings",

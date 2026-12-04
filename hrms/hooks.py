@@ -281,6 +281,7 @@ scheduler_events = {
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",
 		"hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts",
 		"hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
+		"hrms.monitoring.storage.move_local_screenshots_to_drive",
 	],
 	"daily": [
 		"hrms.controllers.employee_reminders.send_birthday_reminders",
@@ -291,6 +292,7 @@ scheduler_events = {
 		"hrms.telemetry.capture_daily_attendance_pulse",
 	],
 	"daily_long": [
+		"hrms.monitoring.retention.run_nightly",
 		"hrms.hr.doctype.leave_ledger_entry.leave_ledger_entry.process_expired_allocation",
 		"hrms.hr.utils.generate_leave_encashment",
 		"hrms.hr.utils.allocate_earned_leaves",

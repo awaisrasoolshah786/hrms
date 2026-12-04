@@ -104,6 +104,20 @@ class GoogleDrive:
 		)
 		return self._ok(response, 200).json().get("files", [])
 
+	def list_folders(self, parent: str, extra_query: str = "") -> list[dict]:
+		"""Every folder directly inside `parent` (all pages)."""
+		query = f"'{parent}' in parents and mimeType = '{FOLDER_TYPE}' and trashed = false" + extra_query
+		folders, page = [], None
+		while True:
+			params = {"q": query, "fields": "nextPageToken,files(id,name)", "spaces": "drive", "pageSize": 1000}
+			if page:
+				params["pageToken"] = page
+			body = self._ok(self.request("GET", FILES_URL, params=params), 200).json()
+			folders += body.get("files", [])
+			page = body.get("nextPageToken")
+			if not page:
+				return folders
+
 	def create_folder(self, name: str, parent: str, properties: dict | None = None) -> str:
 		metadata = {"name": name, "mimeType": FOLDER_TYPE, "parents": [parent]}
 		if properties:
@@ -195,28 +209,99 @@ class GoogleDrive:
 			_unavailable(response)
 
 
+def _upload_screenshot(drive: GoogleDrive, shot, content: bytes) -> str:
+	"""Puts one screenshot in its employee/day folder in Drive; returns the Drive file ID."""
+	employee_name = frappe.db.get_value("Employee", shot.employee, "employee_name") or shot.employee
+	label = f"{employee_name} ({shot.employee})".replace("/", "-")
+	day = getdate(shot.captured_at).isoformat()
+	try:
+		folder = drive.day_folder(drive.employee_folder(shot.employee, label), day)
+		return drive.upload(f"{shot.name}.jpg", folder, {"screenshot_uid": shot.name}, content, "image/jpeg")
+	except StorageUnavailable:
+		# A folder deleted by hand in Drive: look them up again next time.
+		drive.forget_folders()
+		raise
+
+
 def save_screenshot(shot, content: bytes) -> dict:
-	"""Stores the image; returns the fields to set on the Monitoring Screenshot."""
+	"""Stores the image; returns the fields to set on the Monitoring Screenshot.
+
+	With Drive set up the image goes straight from the request to Drive and never touches the
+	server's disk. Without it, it is kept as a private HRMS file until
+	move_local_screenshots_to_drive moves it."""
 	if drive_configured():
-		drive = GoogleDrive()
-		employee_name = frappe.db.get_value("Employee", shot.employee, "employee_name") or shot.employee
-		label = f"{employee_name} ({shot.employee})".replace("/", "-")
-		day = getdate(shot.captured_at).isoformat()
-		try:
-			folder = drive.day_folder(drive.employee_folder(shot.employee, label), day)
-			file_id = drive.upload(
-				f"{shot.name}.jpg", folder, {"screenshot_uid": shot.name}, content, "image/jpeg"
-			)
-		except StorageUnavailable:
-			# A folder deleted by hand in Drive: look them up again next time.
-			drive.forget_folders()
-			raise
-		return {"drive_file_id": file_id}
+		return {"drive_file_id": _upload_screenshot(GoogleDrive(), shot, content)}
 
 	file = save_file(
 		f"{shot.name}.jpg", content, "Monitoring Screenshot", shot.name, is_private=1, df="file_url"
 	)
 	return {"file_url": file.file_url}
+
+
+MOVE_BATCH = 500
+
+
+def move_local_screenshots_to_drive():
+	"""Moves screenshots kept on the server (from before Drive was set up) to Drive, then deletes
+	the server copy. Runs hourly and right after Drive is set up; stops at the first Drive error
+	and carries on next time, so no image is ever deleted before it is in Drive."""
+	if not drive_configured():
+		return
+	rows = frappe.get_all(
+		"Monitoring Screenshot",
+		filters=[["file_url", "is", "set"], ["drive_file_id", "is", "not set"]],
+		fields=["name", "employee", "captured_at", "file_url"],
+		order_by="captured_at asc",
+		limit=MOVE_BATCH,
+	)
+	if not rows:
+		return
+	drive = GoogleDrive()
+	moved = 0
+	for row in rows:
+		files = frappe.get_all(
+			"File",
+			# This screenshot's own File only: identical images share one file_url on disk, and
+			# Frappe keeps the disk file while another File still points at it.
+			filters={
+				"file_url": row.file_url,
+				"attached_to_doctype": "Monitoring Screenshot",
+				"attached_to_name": row.name,
+			},
+			pluck="name",
+		)
+		try:
+			content = frappe.get_doc("File", files[0]).get_content() if files else None
+		except OSError:
+			content = None
+		if not content:
+			frappe.logger("monitoring").warning(f"Screenshot {row.name}: its server file is missing.")
+			continue
+		try:
+			file_id = _upload_screenshot(drive, row, content)
+		except StorageUnavailable:
+			break
+		frappe.db.set_value(
+			"Monitoring Screenshot", row.name, {"drive_file_id": file_id, "file_url": None}, update_modified=False
+		)
+		for name in files:
+			frappe.delete_doc("File", name, ignore_permissions=True, force=True)
+		frappe.db.commit()  # each move is final on its own: in Drive and off the server
+		moved += 1
+	if moved:
+		frappe.logger("monitoring").info(f"Moved {moved} screenshots from the server to Google Drive.")
+	if moved == MOVE_BATCH:
+		frappe.enqueue(move_local_screenshots_to_drive, queue="long", job_id="monitoring-move-screenshots", deduplicate=True)
+
+
+def delete_screenshot_image(shot):
+	"""Removes a deleted screenshot's image from Drive (its server file goes with the record)."""
+	if not shot.drive_file_id:
+		return
+	try:
+		GoogleDrive().delete(shot.drive_file_id)
+	except StorageUnavailable:
+		frappe.logger("monitoring").warning(f"Screenshot {shot.name} could not be deleted from Google Drive.")
 
 
 def read_screenshot(shot) -> bytes:

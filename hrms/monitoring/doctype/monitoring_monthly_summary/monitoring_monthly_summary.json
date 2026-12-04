@@ -1,0 +1,166 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "description": "One employee's monitoring totals for one month, kept after the detailed data is deleted.",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "month",
+  "month_start",
+  "month_end",
+  "column_break_times",
+  "worked_seconds",
+  "active_seconds",
+  "idle_seconds",
+  "break_seconds",
+  "first_activity_at",
+  "last_activity_at",
+  "details_section",
+  "days",
+  "applications"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "label": "Employee",
+   "options": "Employee",
+   "search_index": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "label": "Employee Name",
+   "fetch_from": "employee.employee_name",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "month",
+   "fieldtype": "Data",
+   "label": "Month",
+   "description": "YYYY-MM",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "month_start",
+   "fieldtype": "Date",
+   "label": "Month Start",
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "month_end",
+   "fieldtype": "Date",
+   "label": "Month End",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_times",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "worked_seconds",
+   "fieldtype": "Int",
+   "label": "Worked (seconds)",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "active_seconds",
+   "fieldtype": "Int",
+   "label": "Active (seconds)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "idle_seconds",
+   "fieldtype": "Int",
+   "label": "Idle (seconds)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "break_seconds",
+   "fieldtype": "Int",
+   "label": "Break (seconds)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "first_activity_at",
+   "fieldtype": "Datetime",
+   "label": "First Activity",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_activity_at",
+   "fieldtype": "Datetime",
+   "label": "Last Activity",
+   "read_only": 1
+  },
+  {
+   "fieldname": "details_section",
+   "fieldtype": "Section Break",
+   "label": "Details",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "days",
+   "fieldtype": "JSON",
+   "label": "Days",
+   "read_only": 1
+  },
+  {
+   "fieldname": "applications",
+   "fieldtype": "JSON",
+   "label": "Applications",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-04 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Monitoring",
+ "name": "Monitoring Monthly Summary",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "HR Manager",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 0
+  }
+ ],
+ "sort_field": "month_start",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "format:{employee}-{month}",
+ "naming_rule": "Expression",
+ "title_field": "employee_name",
+ "in_create": 1,
+ "track_changes": 0
+}
