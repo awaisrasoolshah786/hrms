@@ -1,0 +1,43 @@
+# Pipeline for the AR/min branch (Inflixer HR):
+#   1. Every pull request into AR/min runs the full server test suite (ci.yml).
+#   2. If every test passes, the pull request is merged into AR/min automatically.
+#   3. The server (hrms.inflixer.com) checks AR/min every 2 minutes and deploys
+#      new commits by itself (hrms-deploy.timer on the VPS), so no deploy step
+#      or server secret is needed here.
+name: AR/min pipeline
+
+on:
+  pull_request:
+    branches: ["AR/min"]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ar-min-pr-${{ github.event.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    # Draft PRs are not tested or merged; PRs from forks are never auto-merged.
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  merge:
+    name: Merge into AR/min
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge the pull request
+        # --match-head-commit: only merge the exact commit that was tested
+        run: gh pr merge "$PR" --repo "$REPO" --merge --match-head-commit "$SHA"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}

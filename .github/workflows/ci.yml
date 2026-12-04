@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+    # PRs into AR/min run these tests through ar-min-pipeline.yml instead
+    branches-ignore:
+      - "AR/min"
     paths-ignore:
       - "**.css"
       - "**.js"
@@ -17,6 +20,7 @@ on:
     # Run everday at midnight UTC / 5:30 IST
     - cron: "0 0 * * *"
   workflow_dispatch:
+  workflow_call:
 env:
     HR_BRANCH: ${{ github.base_ref || github.ref_name }}
 
