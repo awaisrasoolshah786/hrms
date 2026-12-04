@@ -1,6 +1,9 @@
 // Employee Monitoring: today's activity for every employee, and one employee's report and
-// screenshots (/app/employee-monitoring/<Employee ID>). Data comes through hrms.monitoring.api,
+// screenshots (/desk/employee-monitoring/<Employee ID>). Data comes through hrms.monitoring.api,
 // which allows only HR Manager / System Manager. Screenshot images are read through HRMS.
+//
+// Built from the desk's own components (stat cards, DataTable, badges, avatars, progress bars,
+// empty states), so it looks like the rest of HRMS.
 
 const API = "hrms.monitoring.api";
 
@@ -17,13 +20,36 @@ frappe.pages["employee-monitoring"].on_page_show = function (wrapper) {
 	wrapper.monitoring.show(frappe.get_route()[1]);
 };
 
+// badge theme for each live status
 const STATUS = {
-	active: { label: __("Active"), color: "green" },
-	idle: { label: __("Idle"), color: "orange" },
-	break: { label: __("On Break"), color: "blue" },
-	off_shift: { label: __("Shift Ended"), color: "gray" },
-	offline: { label: __("Offline"), color: "gray" },
+	active: { label: __("Active"), theme: "green" },
+	idle: { label: __("Idle"), theme: "amber" },
+	break: { label: __("On Break"), theme: "blue" },
+	off_shift: { label: __("Shift Ended"), theme: "gray" },
+	offline: { label: __("Offline"), theme: "gray" },
 };
+
+// Only spacing and the section frame; everything inside is a desk component.
+const STYLE = `<style>
+	.employee-monitoring { display: flex; flex-direction: column; gap: 16px;
+		padding: 16px var(--padding-lg, 24px) 32px; }
+	.employee-monitoring .em-section { border: 1px solid var(--outline-gray-1, var(--border-color));
+		border-radius: var(--radius-lg, 12px); background: var(--surface-base, var(--fg-color)); padding: 16px; min-width: 0; }
+	.employee-monitoring .em-section-title { margin-bottom: 12px; }
+	.employee-monitoring .em-split { display: grid; gap: 16px; align-items: start;
+		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+	.employee-monitoring .em-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+	.employee-monitoring .em-person { display: flex; align-items: center; gap: 8px; min-width: 0; }
+	.employee-monitoring .em-person a { color: var(--ink-gray-9, var(--text-color)); }
+	.employee-monitoring .em-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+		justify-content: space-between; }
+	.employee-monitoring .em-shots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+	.employee-monitoring .em-shots img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; margin-bottom: 4px;
+		border-radius: var(--radius-md, 8px); border: 1px solid var(--outline-gray-1, var(--border-color)); }
+	.employee-monitoring .em-apps { display: flex; flex-direction: column; gap: 12px; }
+	@media (max-width: 991px) { .employee-monitoring .em-split { grid-template-columns: minmax(0, 1fr); } }
+	@media (max-width: 575px) { .employee-monitoring { padding: 12px; } }
+</style>`;
 
 function esc(value) {
 	return frappe.utils.escape_html(value == null ? "" : String(value));
@@ -40,34 +66,40 @@ function time_of(value) {
 	return value ? frappe.datetime.str_to_user(frappe.datetime.convert_to_user_tz(value)) : "";
 }
 
-// Spacing from the sidebar and between sections; CSS grid instead of bootstrap rows, whose
-// negative margins pulled the cards against the sidebar.
-const STYLE = `<style>
-	.employee-monitoring { padding: var(--padding-md, 16px) var(--padding-lg, 24px) var(--padding-xl, 32px); }
-	.employee-monitoring .em-grid { display: grid; gap: 16px; margin-bottom: 20px; }
-	.employee-monitoring .em-cards-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-	.employee-monitoring .em-cards-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-	.employee-monitoring .em-split { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; }
-	.employee-monitoring .em-stack { display: grid; gap: 16px; }
-	.employee-monitoring .em-card { padding: 16px 20px; margin: 0; }
-	.employee-monitoring .em-card h6 { margin-bottom: 12px; }
-	.employee-monitoring .em-label { color: var(--text-muted); font-size: var(--text-sm); }
-	.employee-monitoring .em-value { font-size: 24px; font-weight: 600; margin-top: 4px; }
-	.employee-monitoring .em-info { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
-		justify-content: space-between; margin-bottom: 16px; color: var(--text-muted); font-size: var(--text-sm); }
-	.employee-monitoring .table td, .employee-monitoring .table th { padding-left: 16px; padding-right: 16px; vertical-align: middle; }
-	@media (max-width: 991px) {
-		.employee-monitoring .em-cards-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-		.employee-monitoring .em-split { grid-template-columns: minmax(0, 1fr); }
-	}
-	@media (max-width: 575px) {
-		.employee-monitoring { padding: 12px; }
-		.employee-monitoring .em-cards-3, .employee-monitoring .em-cards-4 { grid-template-columns: minmax(0, 1fr); }
-	}
-</style>`;
+function badge(label, theme) {
+	return frappe.ui.badge.html({ label, theme });
+}
 
-function pill(label, color) {
-	return `<span class="indicator-pill ${color}">${esc(label)}</span>`;
+function section(title, $content) {
+	const $section = $(`<div class="em-section">
+		<div class="em-section-title text-base-semibold text-ink-gray-9">${esc(title)}</div>
+	</div>`);
+	return $section.append($content);
+}
+
+function empty(icon, title) {
+	return frappe.ui.empty_state.html({ icon, title });
+}
+
+function datatable($parent, columns, data, no_data) {
+	const $host = $("<div>").appendTo($parent);
+	return new frappe.DataTable($host.get(0), {
+		columns: columns.map((column) => ({
+			editable: false,
+			dropdown: false,
+			focusable: false,
+			...column,
+		})),
+		data,
+		layout: "fluid",
+		inlineFilters: data.length > 10,
+		serialNoColumn: false,
+		checkboxColumn: false,
+		disableReorderColumn: true,
+		dynamicRowHeight: true,
+		cellHeight: 40,
+		noDataMessage: no_data,
+	});
 }
 
 class EmployeeMonitoring {
@@ -76,6 +108,8 @@ class EmployeeMonitoring {
 		$(STYLE).appendTo(page.main);
 		this.$body = $(`<div class="employee-monitoring"></div>`).appendTo(page.main);
 		this.period = "week";
+		// the stat cards live in a bundle the desk loads on demand
+		this.ready = frappe.require("desk_charts.bundle.js");
 
 		this.date_field = page.add_field({
 			fieldname: "date",
@@ -128,8 +162,13 @@ class EmployeeMonitoring {
 		return this.employee ? this.render_employee() : this.render_team();
 	}
 
-	loading() {
-		this.$body.html(`<div class="text-muted text-center" style="padding: 60px 0">${__("Loading...")}</div>`);
+	// Skeleton cards while the data loads, as the desk's own dashboards do.
+	loading(count) {
+		this.$body.empty().append(
+			frappe.ui.stat_cards({
+				items: Array.from({ length: count }, () => ({ label: "", loading: true })),
+			}),
+		);
 	}
 
 	// --- every employee -------------------------------------------------------------------
@@ -137,76 +176,87 @@ class EmployeeMonitoring {
 	async render_team() {
 		this.page.set_breadcrumbs([]);
 		this.page.set_title(__("Employee Monitoring"));
-		this.loading();
+		this.page.clear_indicator();
+		await this.ready;
+		this.loading(4);
 		const data = await frappe.xcall(`${API}.get_dashboard`, { date: this.date() });
+		if (this.employee) return; // the user opened an employee while this loaded
 		const rows = data.rows;
 		const count = (test) => rows.filter(test).length;
-		const cards = [
-			[__("Online Now"), count((r) => r.monitoring && ["active", "idle", "break"].includes(r.monitoring.status)), "green"],
-			[__("Worked This Day"), count((r) => r.monitoring && r.monitoring.work_seconds > 0), "blue"],
-			[__("On Leave"), count((r) => r.leave), "orange"],
-			[__("Not in Monitoring"), count((r) => !r.monitoring), "gray"],
-		];
+		const online = (r) => r.monitoring && ["active", "idle", "break"].includes(r.monitoring.status);
 
-		const table_rows = rows
-			.map((row) => {
+		this.$body.empty().append(
+			frappe.ui.stat_cards({
+				items: [
+					{ label: __("Online Now"), value: count(online), dot: "var(--green-500)" },
+					{
+						label: __("Worked This Day"),
+						value: count((r) => r.monitoring && r.monitoring.work_seconds > 0),
+						dot: "var(--blue-500)",
+					},
+					{ label: __("On Leave"), value: count((r) => r.leave), dot: "var(--orange-500)" },
+					{ label: __("Not in Monitoring"), value: count((r) => !r.monitoring), dot: "var(--gray-500)" },
+				],
+			}),
+		);
+
+		const $table = $("<div>");
+		this.$body.append(section(__("Employees"), $table));
+		datatable(
+			$table,
+			[
+				{
+					id: "employee_name",
+					name: __("Employee"),
+					width: 260,
+					format: (value, row, column, data) => `<div class="em-person">
+						${frappe.ui.avatar.html({ image: data.image, label: data.employee_name, size: "sm", theme: "auto" })}
+						<a href="/desk/employee-monitoring/${encodeURIComponent(data.employee)}" class="text-base-medium ellipsis"
+							title="${esc(data.employee)}">${esc(data.employee_name)}</a>
+					</div>`,
+				},
+				{ id: "department", name: __("Department"), format: (value) => esc(value) },
+				{ id: "status", name: __("Status"), width: 150, format: (value, row, column, data) => data.status_html },
+				{ id: "worked", name: __("Worked"), width: 110 },
+				{ id: "top_application", name: __("Top Application"), format: (value) => esc(value) || "–" },
+				{ id: "last_seen", name: __("Last Seen"), width: 170, format: (value) => esc(value) },
+			],
+			rows.map((row) => {
 				const m = row.monitoring;
 				let status;
-				if (row.leave) status = pill(row.leave.half_day ? __("Half Day Leave") : __("On Leave"), "orange");
-				else if (!m) status = pill(__("Not in Monitoring"), "gray");
-				else status = pill(STATUS[m.status].label, STATUS[m.status].color);
-				return `<tr class="monitoring-row" data-employee="${esc(row.employee)}" style="cursor: pointer">
-					<td>
-						<div class="bold">${esc(row.employee_name)}</div>
-						<div class="text-muted small">${esc(row.employee)}${row.designation ? " · " + esc(row.designation) : ""}</div>
-					</td>
-					<td>${esc(row.department)}</td>
-					<td>${status}</td>
-					<td>${m && m.work_seconds != null ? duration(m.work_seconds) : "–"}</td>
-					<td>${esc(m && m.top_application) || "–"}</td>
-					<td class="text-muted small">${m ? esc(time_of(m.last_seen_at)) : ""}</td>
-				</tr>`;
-			})
-			.join("");
-
-		this.$body.html(`
-			<div class="em-grid em-cards-4">
-				${cards
-					.map(
-						([label, value, color]) => `<div class="frappe-card em-card">
-							<div class="em-label">${label}</div>
-							<div class="em-value indicator ${color}">${value}</div>
-						</div>`,
-					)
-					.join("")}
-			</div>
-			<div class="frappe-card" style="padding: 0; overflow-x: auto">
-				<table class="table table-hover" style="margin: 0">
-					<thead><tr>
-						<th>${__("Employee")}</th><th>${__("Department")}</th><th>${__("Status")}</th>
-						<th>${__("Worked")}</th><th>${__("Top Application")}</th><th>${__("Last Seen")}</th>
-					</tr></thead>
-					<tbody>${table_rows || `<tr><td colspan="6" class="text-muted text-center">${__("No active employees.")}</td></tr>`}</tbody>
-				</table>
-			</div>`);
-
-		this.$body.find(".monitoring-row").on("click", (event) => {
-			const employee = $(event.currentTarget).attr("data-employee");
-			frappe.set_route("employee-monitoring", employee);
-		});
+				if (row.leave) status = badge(row.leave.half_day ? __("Half Day Leave") : __("On Leave"), "amber");
+				else if (!m) status = badge(__("Not in Monitoring"), "gray");
+				else status = badge(STATUS[m.status].label, STATUS[m.status].theme);
+				return {
+					employee: row.employee,
+					employee_name: row.employee_name,
+					image: row.image,
+					department: row.department,
+					status: row.leave ? "leave" : m ? m.status : "none",
+					status_html: status,
+					worked: m && m.work_seconds != null ? duration(m.work_seconds) : "–",
+					top_application: m && m.top_application,
+					last_seen: m ? time_of(m.last_seen_at) : "",
+				};
+			}),
+			__("No active employees."),
+		);
 	}
 
 	// --- one employee ---------------------------------------------------------------------
 
 	async render_employee() {
-		this.loading();
 		const employee = this.employee;
+		await this.ready;
+		this.loading(4);
 		const [report, shots] = await Promise.all([
 			frappe.xcall(`${API}.get_employee_report`, { employee, period: this.period, date: this.date() }),
 			frappe.xcall(`${API}.get_screenshots`, { employee, date: this.date() }).catch(() => null),
 		]);
 		if (employee !== this.employee) return; // the user moved on while this loaded
 
+		const person = report.employee;
+		const status = STATUS[person.status];
 		// Back to every employee, in the page header: "← Employee Monitoring / <name>".
 		this.page.set_breadcrumbs([
 			{
@@ -218,108 +268,130 @@ class EmployeeMonitoring {
 					frappe.set_route("employee-monitoring");
 				},
 			},
-			{ label: report.employee.display_name },
+			{ label: person.display_name },
 		]);
-		this.page.set_title(report.employee.display_name);
-		const status = STATUS[report.employee.status];
-		const days = report.days
-			.map(
-				(day) => `<tr>
-					<td>${esc(frappe.datetime.str_to_user(day.date))}</td>
-					<td>${duration(day.active_seconds)}</td>
-					<td>${duration(day.idle_seconds)}</td>
-					<td>${duration(day.break_seconds)}</td>
-				</tr>`,
-			)
-			.join("");
-		const apps = report.applications
-			.slice(0, 10)
-			.map(
-				(app) => `<div style="margin-bottom: 8px">
-					<div class="flex justify-between"><span>${esc(app.application_name)}</span>
-					<span class="text-muted">${duration(app.duration_seconds)}</span></div>
-					<div class="progress" style="height: 6px; margin: 4px 0 0"><div class="progress-bar" style="width: ${Number(app.percent) || 0}%"></div></div>
-				</div>`,
-			)
-			.join("");
-		const leaves = report.leaves
-			.map(
-				(leave) => `<li>${esc(leave.leave_type)}: ${esc(frappe.datetime.str_to_user(leave.from_date))}
-					– ${esc(frappe.datetime.str_to_user(leave.to_date))}${leave.half_day ? ` (${__("Half Day")})` : ""}</li>`,
-			)
-			.join("");
+		this.page.set_title(person.display_name);
+		this.page.set_indicator(status.label, status.theme === "amber" ? "orange" : status.theme);
 
-		this.$body.html(`
-			<div class="em-info">
-				<div>${esc(employee)} · ${esc(report.employee.email)} &nbsp;${pill(status.label, status.color)}</div>
-				<div>${esc(frappe.datetime.str_to_user(report.start_date))} – ${esc(frappe.datetime.str_to_user(report.end_date))}</div>
-			</div>
-			<div class="em-grid em-cards-3">
-				${[
-					[__("Active"), report.active_seconds],
-					[__("Idle"), report.idle_seconds],
-					[__("Break"), report.break_seconds],
-				]
-					.map(
-						([label, seconds]) => `<div class="frappe-card em-card">
-							<div class="em-label">${label}</div>
-							<div class="em-value">${duration(seconds)}</div>
-						</div>`,
-					)
-					.join("")}
-			</div>
-			<div class="em-grid em-split">
-				<div class="frappe-card em-card">
-					<h6>${__("Days")}</h6>
-					<table class="table table-sm" style="margin: 0">
-						<thead><tr><th>${__("Date")}</th><th>${__("Active")}</th><th>${__("Idle")}</th><th>${__("Break")}</th></tr></thead>
-						<tbody>${days}</tbody>
-					</table>
-				</div>
-				<div class="em-stack">
-					<div class="frappe-card em-card">
-						<h6>${__("Applications")}</h6>
-						${apps || `<div class="text-muted">${__("No application time in this period.")}</div>`}
+		const range = `${frappe.datetime.str_to_user(report.start_date)} – ${frappe.datetime.str_to_user(report.end_date)}`;
+		this.$body.empty();
+
+		this.$body.append(`<div class="em-header">
+			<div class="em-person">
+				${frappe.ui.avatar.html({ label: person.display_name, size: "lg", theme: "auto" })}
+				<div>
+					<div class="text-base-semibold text-ink-gray-9">
+						<a href="/desk/employee/${encodeURIComponent(employee)}">${esc(employee)}</a>
 					</div>
-					<div class="frappe-card em-card">
-						<h6>${__("Approved Leave (HRMS)")}</h6>
-						${leaves ? `<ul style="padding-left: 18px; margin: 0">${leaves}</ul>` : `<div class="text-muted">${__("No leave in this period.")}</div>`}
-					</div>
+					<div class="text-sm text-ink-gray-5">${esc(person.email)}${
+						person.machine_name ? " · " + esc(person.machine_name) : ""
+					}</div>
 				</div>
 			</div>
-			<div class="frappe-card em-card">
-				<h6>${__("Screenshots on {0}", [esc(frappe.datetime.str_to_user(this.date()))])}</h6>
-				<div class="screenshot-grid"></div>
-			</div>`);
+			${badge(range, "gray")}
+		</div>`);
 
-		this.render_screenshots(shots);
+		this.$body.append(
+			frappe.ui.stat_cards({
+				items: [
+					{
+						label: __("Worked"),
+						value: duration(report.active_seconds + report.idle_seconds),
+						caption: range,
+						icon: "clock",
+					},
+					{ label: __("Active"), value: duration(report.active_seconds), dot: "var(--green-500)" },
+					{ label: __("Idle"), value: duration(report.idle_seconds), dot: "var(--orange-500)" },
+					{ label: __("Break"), value: duration(report.break_seconds), dot: "var(--blue-500)" },
+				],
+			}),
+		);
+
+		const $days = $("<div>");
+		const $apps = $(`<div class="em-apps"></div>`);
+		report.applications.slice(0, 10).forEach((app) => {
+			const progress = new frappe.ui.Progress({
+				label: app.application_name,
+				value: Number(app.percent) || 0,
+				hint: () => duration(app.duration_seconds),
+				size: "md",
+			});
+			$apps.append(progress.$el);
+		});
+		if (!report.applications.length) $apps.append(empty("app-window", __("No application time in this period.")));
+
+		const $leaves = $(`<div class="em-apps"></div>`);
+		report.leaves.forEach((leave) =>
+			$leaves.append(`<div class="flex justify-between align-center">
+				<span class="text-base text-ink-gray-8">${esc(leave.leave_type)}</span>
+				${badge(
+					`${frappe.datetime.str_to_user(leave.from_date)} – ${frappe.datetime.str_to_user(leave.to_date)}` +
+						(leave.half_day ? ` (${__("Half Day")})` : ""),
+					"amber",
+				)}
+			</div>`),
+		);
+		if (!report.leaves.length) $leaves.append(empty("calendar", __("No leave in this period.")));
+
+		this.$body.append(
+			$(`<div class="em-split"></div>`).append(
+				section(__("Days"), $days),
+				$(`<div class="em-stack"></div>`).append(
+					section(__("Applications"), $apps),
+					section(__("Approved Leave"), $leaves),
+				),
+			),
+		);
+		datatable(
+			$days,
+			[
+				{ id: "date", name: __("Date") },
+				{ id: "active", name: __("Active") },
+				{ id: "idle", name: __("Idle") },
+				{ id: "break", name: __("Break") },
+			],
+			report.days.map((day) => ({
+				date: frappe.datetime.str_to_user(day.date),
+				active: duration(day.active_seconds),
+				idle: duration(day.idle_seconds),
+				break: duration(day.break_seconds),
+			})),
+			__("No activity in this period."),
+		);
+
+		const $shots = $("<div>");
+		this.$body.append(
+			section(__("Screenshots on {0}", [frappe.datetime.str_to_user(this.date())]), $shots),
+		);
+		this.render_screenshots($shots, shots);
 	}
 
-	render_screenshots(shots) {
-		const $grid = this.$body.find(".screenshot-grid");
+	render_screenshots($target, shots) {
 		if (!shots) {
-			$grid.html(`<div class="text-muted">${__("Screenshots could not be loaded.")}</div>`);
+			$target.html(empty("image-off", __("Screenshots could not be loaded.")));
 			return;
 		}
 		if (!shots.screenshots.length) {
-			$grid.html(`<div class="text-muted">${__("No screenshots on this day.")}</div>`);
+			$target.html(empty("image", __("No screenshots on this day.")));
 			return;
 		}
 		const url = (id) =>
 			`/api/method/${API}.screenshot_image?` +
 			new URLSearchParams({ employee: this.employee, screenshot: id }).toString();
-		$grid.css({ display: "grid", gap: "12px", "grid-template-columns": "repeat(auto-fill, minmax(180px, 1fr))" });
-		$grid.html(
-			shots.screenshots
+		$target.html(
+			`<div class="em-shots">${shots.screenshots
 				.map(
-					(shot) => `<a href="${esc(url(shot.id))}" target="_blank" rel="noopener" class="text-muted small">
-						<img src="${esc(url(shot.id))}" loading="lazy" style="width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-color)">
-						<div>${esc(time_of(shot.captured_at))} · ${esc(shot.application_name || "")}</div>
+					(shot) => `<a href="${esc(url(shot.id))}" target="_blank" rel="noopener" class="text-sm text-ink-gray-5">
+						<img src="${esc(url(shot.id))}" loading="lazy" alt="">
+						<div class="ellipsis">${esc(time_of(shot.captured_at))} · ${esc(shot.application_name || "")}</div>
 					</a>`,
 				)
-				.join("") +
+				.join("")}</div>` +
 				(shots.total > shots.screenshots.length
-					? `<div class="text-muted small">${__("Showing {0} of {1}.", [shots.screenshots.length, shots.total])}</div>`
+					? `<div class="text-sm text-ink-gray-5" style="margin-top: 8px">${__("Showing {0} of {1}.", [
+							shots.screenshots.length,
+							shots.total,
+					  ])}</div>`
 					: ""),
 		);
 	}
