@@ -315,36 +315,72 @@ def heartbeat(app_version: str | None = None, monitoring_state: str | None = Non
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=60, seconds=300)
+def attendance_event(
+	event_uid: str | None = None,
+	log_type: str | None = None,
+	occurred_at: str | None = None,
+	sent_at: str | None = None,
+	elapsed_seconds: float | None = None,
+	employee: str | None = None,
+):
+	"""One Check In / Check Out press, sent at once or later from the desktop's offline queue.
+
+	The press time is worked out on HRMS's clock (hrms.monitoring.attendance.press_time). The same
+	event_uid sent again returns the first answer, so the desktop may resend freely.
+	"""
+	from hrms.monitoring.attendance import press_time, record_press
+
+	device = _device(for_update=True)
+	event_uid = _uuid(event_uid, "event_uid")
+	done = frappe.db.get_value("Monitoring Event", event_uid, ["event_type", "detail"], as_dict=True)
+	if done:
+		return {"event_uid": event_uid, "checkin": done.detail, "duplicate": True}
+	if employee and employee != device.employee:
+		# Pressed under another account on this laptop, sent after the sign-in changed.
+		raise Conflict(_("This check-in belongs to another employee."))
+	if log_type not in ("IN", "OUT"):
+		raise InvalidData(_("log_type must be IN or OUT."))
+	occurred = parse_time(occurred_at, "occurred_at")
+	sent = parse_time(sent_at, "sent_at", required=False)
+	if sent is not None and occurred > sent + dt.timedelta(seconds=5):
+		raise InvalidData(_("occurred_at cannot be after sent_at."))
+	if elapsed_seconds is not None:
+		try:
+			elapsed_seconds = float(elapsed_seconds)
+		except (TypeError, ValueError):
+			raise InvalidData(_("elapsed_seconds must be a number.")) from None
+		if elapsed_seconds < 0:
+			raise InvalidData(_("elapsed_seconds cannot be negative."))
+
+	at = press_time(occurred, sent, elapsed_seconds)
+	sent_later = utcnow() - at > dt.timedelta(minutes=2)
+	result = record_press(device, log_type, at, sent_later)
+	frappe.get_doc(
+		{
+			"doctype": "Monitoring Event",
+			"employee": device.employee,
+			"device": device.name,
+			"event_type": "checked_in" if log_type == "IN" else "checked_out",
+			"occurred_at": to_db(at),
+			"detail": result["name"],
+		}
+	).insert(ignore_permissions=True, set_name=event_uid)
+	return {"event_uid": event_uid, "checkin": result["name"], "attendance": result["attendance"], "time": to_iso(at)}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 @rate_limit(limit=30, seconds=300)
 def check_in(log_type: str | None = None):
-	"""Check In / Check Out from the desktop app: an HRMS Employee Checkin at the server's time.
+	"""Check In / Check Out at HRMS's time, from desktop app versions without the offline queue."""
+	from hrms.monitoring.attendance import record_press
 
-	HRMS turns check-ins into Attendance (Shift Type > Auto Attendance), as with a biometric
-	device. Pressing the same button twice in a row keeps the first record.
-	"""
 	device = _device(for_update=True)
 	if log_type not in ("IN", "OUT"):
 		raise InvalidData(_("log_type must be IN or OUT."))
-	last = frappe.get_all(
-		"Employee Checkin",
-		filters={"employee": device.employee},
-		fields=["name", "log_type", "time"],
-		order_by="time desc",
-		limit=1,
-	)
-	if last and last[0].log_type == log_type and frappe.utils.getdate(last[0].time) == frappe.utils.getdate():
-		checkin = last[0]
-	else:
-		checkin = frappe.get_doc(
-			{
-				"doctype": "Employee Checkin",
-				"employee": device.employee,
-				"log_type": log_type,
-				"time": frappe.utils.now_datetime(),
-				"device_id": (device.machine_name or "Desktop App")[:140],
-			}
-		).insert(ignore_permissions=True)
-	return {"name": checkin.name, "log_type": log_type, "time": to_iso(from_db(checkin.time))}
+	at = utcnow().replace(microsecond=0)
+	result = record_press(device, log_type, at, sent_later=False)
+	return {"name": result["name"], "log_type": log_type, "time": to_iso(at)}
 
 
 # --- work sessions -------------------------------------------------------------------------

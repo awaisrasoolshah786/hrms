@@ -43,7 +43,7 @@
    "fieldtype": "Select",
    "label": "Event",
    "read_only": 1,
-   "options": "signed_in\nsigned_out\ncame_online\nwent_offline",
+   "options": "signed_in\nsigned_out\ncame_online\nwent_offline\nchecked_in\nchecked_out",
    "in_list_view": 1,
    "in_standard_filter": 1
   },
@@ -64,7 +64,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-04 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Monitoring",
  "name": "Monitoring Event",

@@ -282,6 +282,7 @@ scheduler_events = {
 		"hrms.hr.doctype.shift_type.shift_type.process_auto_attendance_for_all_shifts",
 		"hrms.hr.doctype.shift_schedule_assignment.shift_schedule_assignment.process_auto_shift_creation",
 		"hrms.monitoring.storage.move_local_screenshots_to_drive",
+		"hrms.monitoring.attendance.close_forgotten_checkouts",
 	],
 	"daily": [
 		"hrms.controllers.employee_reminders.send_birthday_reminders",
