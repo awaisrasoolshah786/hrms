@@ -7,6 +7,13 @@ app_license = "GNU General Public License (v3)"
 required_apps = ["frappe/erpnext"]
 source_link = "http://github.com/frappe/hrms"
 app_logo_url = "/assets/hrms/images/inflixer-hr-logo.svg"
+
+# Inflixer HR's own tab icon and loading logo, in place of ERPNext's (hrms loads after erpnext,
+# so these win). An icon set in Website Settings still takes precedence.
+website_context = {
+	"favicon": "/assets/hrms/images/inflixer-hr-logo.svg",
+	"splash_image": "/assets/hrms/images/inflixer-hr-logo.svg",
+}
 app_home = "/desk/hr-setup"
 
 add_to_apps_screen = [
