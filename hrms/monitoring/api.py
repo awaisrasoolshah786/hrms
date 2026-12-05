@@ -192,6 +192,41 @@ def get_screenshots(employee: str, date: str | None = None, offset: int = 0) -> 
 	}
 
 
+SCREENSHOT_FOLDER_DAYS = 7
+
+
+@frappe.whitelist()
+def get_screenshot_days(employee: str, date: str | None = None) -> dict:
+	"""The screenshot "folders" of the employee page: the given day (default: the current work day)
+	and the 6 days before it, newest first. Only days that have screenshots are listed, each with
+	its count and latest screenshot (the folder's cover)."""
+	require_hr()
+	_employee(employee)
+	last = _work_day(date)
+	folders = []
+	for back in range(SCREENSHOT_FOLDER_DAYS):
+		day = last - dt.timedelta(days=back)
+		start, end = _day_bounds(day)
+		filters = [
+			["employee", "=", employee],
+			["upload_status", "=", "uploaded"],
+			["captured_at", ">=", to_db(start)],
+			["captured_at", "<", to_db(end)],
+		]
+		count = frappe.db.count("Monitoring Screenshot", filters)
+		if not count:
+			continue
+		cover = frappe.get_all(
+			"Monitoring Screenshot", filters=filters, pluck="name", order_by="captured_at desc", limit=1
+		)
+		folders.append({"date": day.isoformat(), "count": count, "cover": cover[0] if cover else None})
+	return {
+		"start_date": (last - dt.timedelta(days=SCREENSHOT_FOLDER_DAYS - 1)).isoformat(),
+		"end_date": last.isoformat(),
+		"days": folders,
+	}
+
+
 @frappe.whitelist(methods=["GET"])
 def screenshot_image(employee: str, screenshot: str):
 	"""One screenshot image, read through HRMS so Drive stays private."""

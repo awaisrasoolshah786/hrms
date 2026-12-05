@@ -166,11 +166,30 @@ def _company() -> str | None:
 	return frappe.defaults.get_global_default("company")
 
 
+# --- request limits ------------------------------------------------------------------------
+# A whole office reaches HRMS from one public address (and through ngrok / Docker everyone can
+# look like the same address), so limits counted per IP address would be shared by every
+# employee: at 9 o'clock half the office would get "too many requests". Limits are therefore
+# counted per account (sign-in) or per laptop (everything else), with only a wide per-address
+# guard left against a flood.
+
+OFFICE_WIDE_LIMIT = 1000  # requests per 5 minutes from one address, for the whole office
+
+
+def _limit(action: str, identity: str, limit: int, seconds: int = 300):
+	"""Counts one request of `action` for `identity` (a laptop or an email address)."""
+	key = frappe.cache.make_key(f"rl:hrms.monitoring.{action}:{identity}:{seconds}")
+	frappe.cache.set(key, 0, ex=seconds, nx=True)  # nosemgrep: frappe-cache-breaks-multitenancy
+	if frappe.cache.incrby(key, 1) > limit:
+		raise frappe.TooManyRequestsError(_("Too many attempts. Please wait a few minutes and try again."))
+
+
 # --- sign-in -------------------------------------------------------------------------------
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-@rate_limit(limit=10, seconds=300)
+@rate_limit(limit=OFFICE_WIDE_LIMIT, seconds=300)
+@rate_limit(key="email", limit=10, seconds=300, ip_based=False)  # wrong passwords, per account
 def login(
 	email: str | None = None,
 	password: str | None = None,
@@ -263,10 +282,11 @@ def me():
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-@rate_limit(limit=10, seconds=300)
+@rate_limit(limit=OFFICE_WIDE_LIMIT, seconds=300)
 def logout(admin_password: str | None = None):
 	"""Signs this laptop out; needs the Desktop Sign-out Password from Monitoring Settings."""
 	device = _device(for_update=True)
+	_limit("logout", device.name, 10)  # password guesses, per laptop
 	expected = settings().get_password("signout_password", raise_exception=False) or ""
 	given = str(admin_password or "")
 	if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
@@ -298,8 +318,12 @@ def heartbeat(app_version: str | None = None, monitoring_state: str | None = Non
 		values["app_version"] = _text(app_version, "app_version", 50)
 	frappe.db.set_value("Monitoring Device", device.name, values, update_modified=False)
 
+	from hrms.monitoring.attendance import current_attendance
+
 	screenshots_enabled, interval = screenshot_rule(device.employee)
 	return {
+		# Check In / Check Out from anywhere (website, HR, this app): the app follows it.
+		**current_attendance(device.employee),
 		"status": "ok",
 		"server_time": to_iso(now),
 		"device_active": True,
@@ -315,7 +339,7 @@ def heartbeat(app_version: str | None = None, monitoring_state: str | None = Non
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-@rate_limit(limit=60, seconds=300)
+@rate_limit(limit=OFFICE_WIDE_LIMIT, seconds=300)
 def attendance_event(
 	event_uid: str | None = None,
 	log_type: str | None = None,
@@ -332,6 +356,7 @@ def attendance_event(
 	from hrms.monitoring.attendance import press_time, record_press
 
 	device = _device(for_update=True)
+	_limit("attendance_event", device.name, 60)
 	event_uid = _uuid(event_uid, "event_uid")
 	done = frappe.db.get_value("Monitoring Event", event_uid, ["event_type", "detail"], as_dict=True)
 	if done:
@@ -370,12 +395,13 @@ def attendance_event(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-@rate_limit(limit=30, seconds=300)
+@rate_limit(limit=OFFICE_WIDE_LIMIT, seconds=300)
 def check_in(log_type: str | None = None):
 	"""Check In / Check Out at HRMS's time, from desktop app versions without the offline queue."""
 	from hrms.monitoring.attendance import record_press
 
 	device = _device(for_update=True)
+	_limit("check_in", device.name, 30)
 	if log_type not in ("IN", "OUT"):
 		raise InvalidData(_("log_type must be IN or OUT."))
 	at = utcnow().replace(microsecond=0)

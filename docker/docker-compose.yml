@@ -25,6 +25,16 @@ services:
       - FRAPPE_BRANCH=${FRAPPE_BRANCH:-develop}
       - ERPNEXT_BRANCH=${ERPNEXT_BRANCH:-develop}
       - DEVELOPER_MODE=${DEVELOPER_MODE:-1}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-}
+      - MAIL_FROM_NAME=${MAIL_FROM_NAME:-}
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      # Trust the X-Forwarded-For header of the proxy in front (ngrok), so HRMS sees each
+      # visitor's real address instead of Docker's gateway (172.20.0.1) for everyone.
+      - USE_PROXY=1
     working_dir: /home/frappe
     volumes:
       - .:/workspace

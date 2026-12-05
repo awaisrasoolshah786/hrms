@@ -79,10 +79,71 @@ def record_press(device, log_type: str, at: dt.datetime, sent_later: bool) -> di
 			}
 		)
 		checkin.flags.ignore_permissions = True
+		checkin.flags.from_monitoring = True  # synced below; skip the Employee Checkin hook
 		checkin.insert()
 		name = checkin.name
 	attendance = sync_attendance(device.employee, day)
 	return {"name": name, "attendance": attendance}
+
+
+def _is_press(doc) -> bool:
+	"""A real Check In / Check Out (not the automatic check-out this module adds itself)."""
+	return doc.log_type in LOG_TYPES and doc.device_id != AUTO_CHECKOUT and not doc.flags.from_monitoring
+
+
+def before_checkin_insert(doc, method=None):
+	"""Employee Checkin before_insert: a Check In / Check Out made anywhere else (the website's
+	Check In button, HR adding one) follows the same rule as the desktop app's, so it counts for
+	attendance without a shift and both places agree."""
+	from hrms.monitoring.utils import is_enabled
+
+	if _is_press(doc) and is_enabled():
+		doc.skip_auto_attendance = 1
+
+
+def after_checkin_insert(doc, method=None):
+	"""Employee Checkin after_insert: bring that day's Attendance up to date at once. The desktop
+	app learns about the press from its next heartbeat (current_attendance)."""
+	if not (_is_press(doc) and doc.skip_auto_attendance):
+		return
+	from hrms.monitoring.utils import is_enabled
+
+	if not is_enabled():
+		return
+	day = work_day(from_db(doc.time))
+	savepoint = "monitoring_checkin_attendance"
+	frappe.db.savepoint(savepoint)
+	try:
+		_remove_auto_checkouts(doc.employee, day)
+		sync_attendance(doc.employee, day)
+	except Exception:
+		# The check-in itself is kept; HR can fix the Attendance by hand.
+		frappe.db.rollback(save_point=savepoint)
+		frappe.log_error(title=f"Monitoring: attendance not updated for check-in {doc.name}")
+
+
+def current_attendance(employee: str) -> dict:
+	"""The employee's latest Check In / Check Out of the current work day, from any source.
+
+	The desktop app follows it, so a check-in or check-out made on the website (or by HR) also
+	starts or stops the shift in the app. `checkin` tells the app whether it has seen this one.
+	"""
+	start, end = day_bounds_db(work_day(utcnow()))
+	last = frappe.get_all(
+		"Employee Checkin",
+		filters=[
+			["employee", "=", employee],
+			["time", ">=", start],
+			["time", "<", end],
+			["log_type", "in", LOG_TYPES],
+		],
+		fields=["name", "log_type"],
+		order_by="time desc, creation desc",
+		limit=1,
+	)
+	if not last:
+		return {"attendance_state": None, "last_checkin": None}
+	return {"attendance_state": last[0].log_type, "last_checkin": last[0].name}
 
 
 def _remove_auto_checkouts(employee: str, day: dt.date):

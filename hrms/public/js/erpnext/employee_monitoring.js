@@ -21,12 +21,16 @@ frappe.ui.form.on("Employee", {
 				() => frappe.set_route("Form", "Monitoring Settings"),
 				__("Monitoring"),
 			);
-			if (!frm.doc.user_id) {
-				frm.dashboard.set_headline(
+			// set_intro replaces the previous note, so refreshing the form (e.g. after Save) never
+			// shows it twice; with a User linked it is cleared.
+			if (frm.doc.user_id) {
+				frm.set_intro("");
+			} else {
+				frm.set_intro(
 					__(
-						"To use the monitoring desktop app, link this employee to a User (Create User): they sign in with that email and password.",
+						"Desktop app: click Create User above, so this employee can sign in with that email and password.",
 					),
-					"orange",
+					"blue",
 				);
 			}
 		});

@@ -116,7 +116,12 @@ after_install = "hrms.install.after_install"
 after_migrate = [
 	"hrms.setup.update_select_perm_after_install",
 	"hrms.setup.remove_onboarding_videos",
+	"hrms.overrides.employee_access.sync_all_users",
+	"hrms.branding.set_brand_defaults",
 ]
+
+# Hides the ERPNext tile from users who only have employee roles (see employee_access.py)
+before_request = ["hrms.overrides.employee_access.hide_erpnext_tile"]
 
 setup_wizard_requires = "assets/hrms/js/setup_wizard.js"
 setup_wizard_stages = "hrms.setup_wizard.get_setup_stages"
@@ -190,6 +195,8 @@ doc_events = {
 		"validate": [
 			"erpnext.setup.doctype.employee.employee.validate_employee_role",
 			"hrms.overrides.employee_master.update_approver_user_roles",
+			# last, so it sees the final roles
+			"hrms.overrides.employee_access.apply_to_user",
 		],
 	},
 	"Company": {
@@ -251,7 +258,14 @@ doc_events = {
 	"Expense Claim": {"on_submit": "hrms.telemetry.on_expense_claim_submit"},
 	"Attendance Request": {"on_submit": "hrms.telemetry.on_attendance_request_submit"},
 	"Shift Request": {"on_submit": "hrms.telemetry.on_shift_request_submit"},
-	"Employee Checkin": {"after_insert": "hrms.telemetry.on_employee_checkin"},
+	"Employee Checkin": {
+		# Check In / Check Out from the website count for attendance like the desktop app's
+		"before_insert": "hrms.monitoring.attendance.before_checkin_insert",
+		"after_insert": [
+			"hrms.telemetry.on_employee_checkin",
+			"hrms.monitoring.attendance.after_checkin_insert",
+		],
+	},
 	"Payroll Entry": {"on_submit": "hrms.telemetry.on_payroll_entry_submit"},
 	"Job Offer": {
 		"on_submit": "hrms.telemetry.on_job_offer_submit",

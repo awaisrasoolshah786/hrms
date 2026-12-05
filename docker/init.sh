@@ -5,9 +5,58 @@ BENCH_DIR=/home/frappe/frappe-bench
 # Written as the last setup step, so its presence means the setup finished.
 SETUP_DONE="$BENCH_DIR/.setup-complete"
 
+# Copies the SMTP_* / MAIL_* / PUBLIC_URL settings from docker/.env into the site config on every
+# start. Mail is configured only when SMTP_PASSWORD is set; otherwise the mail keys are removed.
+# Values are read from the environment, so the password never appears on a command line.
+apply_env_settings() {
+    local config="$BENCH_DIR/sites/${SITE_NAME:-hrms.localhost}/site_config.json"
+    [ -f "$config" ] || return 0
+    python3 - "$config" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+with open(path) as f:
+    conf = json.load(f)
+env = os.environ.get
+mail_keys = ("mail_server", "mail_port", "use_tls", "mail_login", "mail_password",
+             "auto_email_id", "email_sender_name")
+if env("SMTP_HOST") and env("SMTP_USER") and env("SMTP_PASSWORD"):
+    conf.update({
+        "mail_server": env("SMTP_HOST"),
+        "mail_port": int(env("SMTP_PORT") or 587),
+        "use_tls": 1,
+        "mail_login": env("SMTP_USER"),
+        "mail_password": env("SMTP_PASSWORD"),
+        "auto_email_id": env("MAIL_FROM") or env("SMTP_USER"),
+        "email_sender_name": env("MAIL_FROM_NAME") or "HRMS",
+    })
+    print("Email: sending through", env("SMTP_HOST"), "as", conf["auto_email_id"])
+else:
+    for key in mail_keys:
+        conf.pop(key, None)
+    print("Email: SMTP_PASSWORD is empty in docker/.env, email sending is not configured")
+if env("PUBLIC_URL"):
+    from urllib.parse import urlsplit
+    url = env("PUBLIC_URL").rstrip("/")
+    parts = urlsplit(url)
+    # In developer mode Frappe adds the dev server port (":8000") to links unless host_name
+    # already names a port, which breaks links through a tunnel such as ngrok. Name the
+    # default port explicitly (browsers treat https://x:443 the same as https://x).
+    if parts.port is None:
+        url = f"{parts.scheme}://{parts.hostname}:{443 if parts.scheme == 'https' else 80}{parts.path}"
+    conf["host_name"] = url
+else:
+    conf.pop("host_name", None)
+tmp = path + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(conf, f, indent=1, sort_keys=True)
+os.replace(tmp, path)
+PY
+}
+
 if [ -f "$SETUP_DONE" ]; then
     echo "Bench already exists, skipping init"
     cd "$BENCH_DIR"
+    apply_env_settings
     bench start
     exit 0
 fi
@@ -58,5 +107,6 @@ bench --site "$SITE_NAME" enable-scheduler
 bench --site "$SITE_NAME" clear-cache
 bench use "$SITE_NAME"
 
+apply_env_settings
 touch "$SETUP_DONE"
 bench start

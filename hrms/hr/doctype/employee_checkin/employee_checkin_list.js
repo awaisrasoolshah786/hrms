@@ -1,7 +1,9 @@
 frappe.listview_settings["Employee Checkin"] = {
-	add_fields: ["offshift"],
+	add_fields: ["offshift", "skip_auto_attendance"],
 	get_indicator: function (doc) {
-		if (doc.offshift) {
+		// skip_auto_attendance: Employee Monitoring keeps the Attendance for this log without a
+		// shift, so it does count for attendance.
+		if (doc.offshift && !doc.skip_auto_attendance) {
 			return [__("Off-Shift"), "yellow", "offshift,=,1"];
 		}
 	},
@@ -229,14 +231,15 @@ async function submit_checkin(listview, next, time, coordinates) {
 			...(coordinates || {}),
 		});
 
+		const offshift = checkin.offshift && !checkin.skip_auto_attendance;
 		frappe.show_alert({
-			message: checkin.offshift
+			message: offshift
 				? __(
 						"{0} recorded outside shift hours. It will not be considered for attendance.",
 						[next.label],
 				  )
 				: __("{0} successful", [next.label]),
-			indicator: checkin.offshift ? "orange" : "green",
+			indicator: offshift ? "orange" : "green",
 		});
 
 		await refresh_checkin_state(listview);
