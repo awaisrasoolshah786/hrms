@@ -4,13 +4,18 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "general_section",
   "enabled",
+  "general_inputs_section",
   "signout_password",
   "column_break_general",
   "day_start_hour",
+  "general_inputs_section_2",
   "device_token_days",
+  "column_break_general_2",
   "screenshots_section",
   "screenshots_enabled",
+  "screenshot_limits_section",
   "screenshot_interval_seconds",
   "column_break_shots",
   "screenshot_max_mb",
@@ -19,14 +24,14 @@
   "drive_section",
   "drive_help",
   "drive_client_id",
-  "drive_client_secret",
-  "column_break_drive",
   "drive_refresh_token",
+  "column_break_drive",
+  "drive_client_secret",
   "drive_folder_id",
   "slack_section",
   "slack_webhook_url",
-  "slack_channel_name",
   "column_break_slack",
+  "slack_channel_name",
   "slack_daily_enabled",
   "slack_daily_time",
   "slack_weekly_enabled",
@@ -50,11 +55,21 @@
  ],
  "fields": [
   {
+   "fieldname": "general_section",
+   "fieldtype": "Section Break",
+   "hide_border": 1
+  },
+  {
    "fieldname": "enabled",
    "fieldtype": "Check",
    "label": "Enable Employee Monitoring",
    "default": "1",
    "description": "When off, the desktop app cannot sign in or send data."
+  },
+  {
+   "fieldname": "general_inputs_section",
+   "fieldtype": "Section Break",
+   "hide_border": 1
   },
   {
    "fieldname": "signout_password",
@@ -71,7 +86,11 @@
    "fieldtype": "Int",
    "label": "Work Day Starts At (hour)",
    "default": "12",
-   "description": "Reports count a work day from this hour (0-23) to the same hour next day. 0 is midnight; 12 suits a night shift."
+   "description": "Reports count a work day from this hour (0-23) to the same hour the next day, in the site's time zone. 0 is midnight; 12 suits a night shift."
+  },
+  {
+   "fieldname": "general_inputs_section_2",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "device_token_days",
@@ -81,15 +100,24 @@
    "description": "0: the desktop app stays signed in until it signs out."
   },
   {
+   "fieldname": "column_break_general_2",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "screenshots_section",
    "fieldtype": "Section Break",
-   "label": "Screenshots"
+   "label": "Screenshots",
+   "hide_border": 1
   },
   {
    "fieldname": "screenshots_enabled",
    "fieldtype": "Check",
    "label": "Take Screenshots",
    "default": "1"
+  },
+  {
+   "fieldname": "screenshot_limits_section",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "screenshot_interval_seconds",
@@ -136,18 +164,18 @@
    "label": "OAuth Client ID"
   },
   {
-   "fieldname": "drive_client_secret",
+   "fieldname": "drive_refresh_token",
    "fieldtype": "Password",
-   "label": "OAuth Client Secret"
+   "label": "Refresh Token"
   },
   {
    "fieldname": "column_break_drive",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "drive_refresh_token",
+   "fieldname": "drive_client_secret",
    "fieldtype": "Password",
-   "label": "Refresh Token"
+   "label": "OAuth Client Secret"
   },
   {
    "fieldname": "drive_folder_id",
@@ -168,14 +196,14 @@
    "length": 500
   },
   {
+   "fieldname": "column_break_slack",
+   "fieldtype": "Column Break"
+  },
+  {
    "fieldname": "slack_channel_name",
    "fieldtype": "Data",
    "label": "Channel Name",
    "description": "Only shown here, as a reminder."
-  },
-  {
-   "fieldname": "column_break_slack",
-   "fieldtype": "Column Break"
   },
   {
    "fieldname": "slack_daily_enabled",
@@ -302,7 +330,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 18:00:00.000000",
+ "modified": "2026-12-05 08:39:58.023577",
  "modified_by": "Administrator",
  "module": "Monitoring",
  "name": "Monitoring Settings",

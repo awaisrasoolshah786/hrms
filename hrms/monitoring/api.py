@@ -192,6 +192,63 @@ def get_screenshots(employee: str, date: str | None = None, offset: int = 0) -> 
 	}
 
 
+# Seeing the Desktop Sign-out Password and saving Monitoring Settings both need the
+# Administrator account's password, so only whoever knows it can do them.
+ADMIN_PASSWORD_TRIES = 5  # per user, per ADMIN_PASSWORD_WINDOW seconds
+ADMIN_PASSWORD_WINDOW = 300
+SAVE_CONFIRM_SECONDS = 120  # how long a confirmation allows one save
+
+
+def _check_admin_password(password: str):
+	"""Throws unless `password` is the Administrator account's password. A few tries per user
+	only, so the password cannot be guessed through this."""
+	from frappe.utils.password import check_password
+
+	require_hr()
+	frappe.has_permission("Monitoring Settings", "write", throw=True)
+
+	user = frappe.session.user
+	key = frappe.cache.make_key(f"rl:hrms.monitoring.admin_password:{user}")
+	frappe.cache.set(key, 0, ex=ADMIN_PASSWORD_WINDOW, nx=True)  # nosemgrep: frappe-cache-breaks-multitenancy
+	if frappe.cache.incrby(key, 1) > ADMIN_PASSWORD_TRIES:
+		raise frappe.TooManyRequestsError(_("Too many attempts. Please wait 5 minutes and try again."))
+
+	try:
+		check_password("Administrator", password or "")
+	except frappe.AuthenticationError:
+		# a plain validation error: a 401 would make the browser treat it as an expired session
+		frappe.throw(_("That is not the Administrator password."), title=_("Wrong Password"))
+
+
+def save_confirmation_key(user: str) -> str:
+	return f"hrms:monitoring-settings-save-confirmed:{user}"
+
+
+# The secret (Password) fields of Monitoring Settings. The browser only ever gets "*****" for them.
+SECRET_FIELDS = ("signout_password", "drive_client_secret", "drive_refresh_token", "slack_webhook_url")
+
+
+@frappe.whitelist(methods=["POST"])
+def reveal_secret(fieldname: str, password: str) -> str:
+	"""One saved secret of Monitoring Settings, after the Administrator password is entered."""
+	if fieldname not in SECRET_FIELDS:
+		frappe.throw(_("This field cannot be shown."))
+	_check_admin_password(password)
+	settings = frappe.get_single("Monitoring Settings")
+	return settings.get_password(fieldname, raise_exception=False) or ""
+
+
+@frappe.whitelist(methods=["POST"])
+def confirm_settings_save(password: str) -> bool:
+	"""Allows this user's next save of Monitoring Settings (within SAVE_CONFIRM_SECONDS), after
+	the Administrator password is entered. MonitoringSettings.validate checks and uses it up."""
+	_check_admin_password(password)
+	frappe.cache.set_value(
+		save_confirmation_key(frappe.session.user), 1, expires_in_sec=SAVE_CONFIRM_SECONDS
+	)
+	return True
+
+
 SCREENSHOT_FOLDER_DAYS = 7
 
 

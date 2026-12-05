@@ -14,6 +14,7 @@ from hrms.monitoring.storage import delete_from_drive, drive_configured, save_in
 
 class MonitoringSettings(Document):
 	def validate(self):
+		self.require_admin_confirmation()
 		if not 0 <= (self.day_start_hour or 0) <= 23:
 			frappe.throw(_("Work Day Starts At must be an hour from 0 to 23."))
 		if (self.device_token_days or 0) < 0:
@@ -45,6 +46,24 @@ class MonitoringSettings(Document):
 				frappe.throw(_("Screenshots Folder ID is the last part of the folder's Drive link."))
 
 		self.validate_installer()
+
+	def require_admin_confirmation(self):
+		"""A save from the browser needs the Administrator password, entered just before it
+		(hrms.monitoring.api.confirm_settings_save). Scheduler jobs, migrations and the console
+		have no request and are not asked."""
+		if not getattr(frappe.local, "request", None) or self.flags.admin_confirmed:
+			return
+		if frappe.flags.in_migrate or frappe.flags.in_install or frappe.flags.in_patch:
+			return
+		from hrms.monitoring.api import save_confirmation_key
+
+		if not frappe.cache.get_value(save_confirmation_key(frappe.session.user)):
+			frappe.throw(
+				_("Enter the Administrator password to save Monitoring Settings."),
+				title=_("Administrator Password Needed"),
+			)
+		# used up in on_update, once the save went through (a failed save can be retried)
+		self.flags.used_admin_confirmation = True
 
 	def validate_installer(self):
 		"""A newly uploaded installer goes to Google Drive (when set up) and leaves HRMS's files;
@@ -86,6 +105,11 @@ class MonitoringSettings(Document):
 			delete_from_drive(old_drive_id)
 
 	def on_update(self):
+		if self.flags.used_admin_confirmation:
+			from hrms.monitoring.api import save_confirmation_key
+
+			frappe.cache.delete_value(save_confirmation_key(frappe.session.user))  # one confirmation, one save
+			self.flags.used_admin_confirmation = False
 		if self.flags.installer_file_to_delete:
 			frappe.delete_doc("File", self.flags.installer_file_to_delete, ignore_permissions=True, force=True)
 			self.flags.installer_file_to_delete = None
@@ -103,6 +127,7 @@ class MonitoringSettings(Document):
 	def remove_desktop_app(self):
 		"""Stops offering the desktop app for download and update."""
 		frappe.only_for(("HR Manager", "System Manager"))
+		self.require_admin_confirmation()  # before anything is deleted
 		if self.desktop_installer_drive_id:
 			delete_from_drive(self.desktop_installer_drive_id)
 		if self.desktop_installer:
