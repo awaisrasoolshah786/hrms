@@ -45,7 +45,28 @@ class MonitoringSettings(Document):
 			if not re.fullmatch(r"[A-Za-z0-9_-]{10,100}", self.drive_folder_id):
 				frappe.throw(_("Screenshots Folder ID is the last part of the folder's Drive link."))
 
+		self.test_changed_connections()
 		self.validate_installer()
+
+	def test_changed_connections(self):
+		"""New Google Drive or Slack details are tried before they are saved: when they do not
+		work, nothing is saved and the reason is shown. Clearing them is always allowed."""
+		from hrms.monitoring.slack import check_webhook
+		from hrms.monitoring.storage import check_drive
+
+		drive_fields = ("drive_client_id", "drive_client_secret", "drive_refresh_token", "drive_folder_id")
+		if any(self.has_value_changed(field) for field in drive_fields):
+			result = check_drive(self)
+			if result["state"] == "error":
+				frappe.throw(
+					_("{0} Nothing was saved.").format(result["message"]), title=_("Google Drive is not working")
+				)
+		if self.has_value_changed("slack_webhook_url"):
+			result = check_webhook(self.get_password("slack_webhook_url", raise_exception=False) or "")
+			if result["state"] == "error":
+				frappe.throw(
+					_("{0} Nothing was saved.").format(result["message"]), title=_("Slack is not working")
+				)
 
 	def require_admin_confirmation(self):
 		"""A save from the browser needs the Administrator password, entered just before it
@@ -105,6 +126,9 @@ class MonitoringSettings(Document):
 			delete_from_drive(old_drive_id)
 
 	def on_update(self):
+		from hrms.monitoring.api import clear_connection_status
+
+		clear_connection_status()  # the badges check the saved details again
 		if self.flags.used_admin_confirmation:
 			from hrms.monitoring.api import save_confirmation_key
 

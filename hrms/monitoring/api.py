@@ -10,7 +10,7 @@ from frappe.utils import add_days, cint, date_diff, getdate
 
 from hrms.monitoring import report
 from hrms.monitoring.errors import StorageUnavailable
-from hrms.monitoring.storage import GoogleDrive, read_screenshot
+from hrms.monitoring.storage import read_screenshot
 from hrms.monitoring.utils import (
 	day_offset_minutes,
 	from_db,
@@ -360,15 +360,30 @@ def screenshot_image(employee: str, screenshot: str):
 	)
 
 
-@frappe.whitelist(methods=["POST"])
-def test_google_drive() -> dict:
-	frappe.only_for("System Manager")
-	try:
-		drive = GoogleDrive()
-		folder = drive.folder_info(drive.root)
-	except StorageUnavailable as error:
-		frappe.throw(str(error), title=_("Google Drive"))
-	return {"folder_name": folder.get("name")}
+CONNECTION_STATUS_KEY = "hrms:monitoring:connection-status"
+CONNECTION_STATUS_SECONDS = 300  # a checked status is shown again for this long without asking Google/Slack
+
+
+def clear_connection_status():
+	frappe.cache.delete_value(CONNECTION_STATUS_KEY)
+
+
+@frappe.whitelist()
+def connection_status(refresh: int = 0) -> dict:
+	"""Whether Google Drive and the Slack webhook work, for the green / red badges in Monitoring
+	Settings: {"drive": {"state", "message"}, "slack": {...}}. `refresh` checks again now."""
+	from hrms.monitoring.slack import check_webhook
+	from hrms.monitoring.storage import check_drive
+
+	require_hr()
+	frappe.has_permission("Monitoring Settings", "read", throw=True)
+	if not cint(refresh):
+		cached = frappe.cache.get_value(CONNECTION_STATUS_KEY)
+		if cached:
+			return cached
+	result = {"drive": check_drive(), "slack": check_webhook()}
+	frappe.cache.set_value(CONNECTION_STATUS_KEY, result, expires_in_sec=CONNECTION_STATUS_SECONDS)
+	return result
 
 
 @frappe.whitelist(methods=["POST"])

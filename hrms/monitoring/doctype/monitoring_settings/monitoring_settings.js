@@ -98,22 +98,7 @@ frappe.ui.form.on("Monitoring Settings", {
 		frm.add_custom_button(__("Open Employee Monitoring"), () =>
 			frappe.set_route("employee-monitoring"),
 		);
-		frm.add_custom_button(
-			__("Test Google Drive"),
-			() =>
-				frappe
-					.xcall("hrms.monitoring.api.test_google_drive")
-					.then((r) =>
-						frappe.msgprint({
-							title: __("Google Drive"),
-							indicator: "green",
-							message: __("Connected. Screenshots go to the folder {0}.", [
-								`<b>${frappe.utils.escape_html(r.folder_name)}</b>`,
-							]),
-						}),
-					),
-			__("Test"),
-		);
+		show_connection_status(frm);
 		frm.add_custom_button(
 			__("Send Today's Report to Slack"),
 			() =>
@@ -172,6 +157,72 @@ frappe.ui.form.on("Monitoring Settings", {
 // Secret fields; the server keeps the same list (hrms.monitoring.api.SECRET_FIELDS).
 const SECRET_FIELDS = ["signout_password", "drive_client_secret", "drive_refresh_token", "slack_webhook_url"];
 
+// A badge beside the "Google Drive" and "Slack Reports" headings: green when it works, red when
+// it does not, gray when not set up. The reason is a line at the top of the section. Clicking the
+// badge checks again now (otherwise the server reuses a check up to 5 minutes old).
+const CONNECTION_SECTIONS = { drive: "drive_section", slack: "slack_section" };
+const CONNECTION_BADGES = {
+	checking: { color: "blue", label: __("Checking...") },
+	ok: { color: "green", label: __("Active") },
+	error: { color: "red", label: __("Not Working") },
+	not_set: { color: "gray", label: __("Not Set Up") },
+};
+
+function show_connection_status(frm, refresh = false) {
+	add_settings_style();
+	const parts = {};
+	Object.entries(CONNECTION_SECTIONS).forEach(([key, section_name]) => {
+		const section = frm.fields_dict[section_name];
+		if (!section || !section.head) return;
+		let $badge = section.head.find(".em-conn-badge");
+		if (!$badge.length) {
+			$badge = $(`<button type="button" class="indicator-pill em-conn-badge"></button>`).appendTo(
+				section.head,
+			);
+			// the heading itself folds the section; the badge only checks again
+			$badge.on("click keydown", (event) => {
+				if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+				event.preventDefault();
+				event.stopPropagation();
+				show_connection_status(frm, true);
+			});
+		}
+		const $body = $(section.wrapper).find(".section-body").first();
+		let $message = $body.children(".em-conn-message");
+		if (!$message.length) $message = $(`<div class="em-conn-message small"></div>`);
+		$message.prependTo($body); // always first, above the Drive help text
+		parts[key] = { $badge, $message };
+	});
+
+	const render = (key, state, message) => {
+		const part = parts[key];
+		if (!part) return;
+		const badge = CONNECTION_BADGES[state] || CONNECTION_BADGES.error;
+		part.$badge
+			.attr("class", `indicator-pill em-conn-badge ${badge.color}`)
+			.attr("title", __("Click to check again"))
+			.text(badge.label);
+		part.$message
+			.toggleClass("text-danger", state === "error")
+			.toggleClass("text-success", state === "ok")
+			.toggleClass("text-muted", state !== "error" && state !== "ok")
+			.text(message || "");
+	};
+
+	Object.keys(parts).forEach((key) => render(key, "checking", __("Checking the connection...")));
+	frappe
+		.xcall("hrms.monitoring.api.connection_status", { refresh: refresh ? 1 : 0 })
+		.then((status) => {
+			Object.keys(parts).forEach((key) => {
+				const result = status[key] || {};
+				render(key, result.state, result.message);
+			});
+		})
+		.catch(() =>
+			Object.keys(parts).forEach((key) => render(key, "error", __("Could not check the connection."))),
+		);
+}
+
 // Slack checkboxes: 3 across when there is room, 2 + 1 when narrower, 1 per row on a phone.
 // !important: Frappe's own column and control styles would otherwise size these elements.
 function add_settings_style() {
@@ -184,6 +235,10 @@ function add_settings_style() {
 		/* the eye in secret fields: no focus box around it after a click */
 		.em-password-eye, .em-password-eye:focus, .em-password-eye:focus-visible, .em-password-eye:active {
 			outline: none !important; box-shadow: none !important; border: 0 !important; background: none !important; }
+		/* Drive / Slack status badge beside the section heading, and its reason line */
+		.em-conn-badge { margin-left: 10px; border: 0; cursor: pointer; vertical-align: middle; }
+		.em-conn-message { flex: 0 0 100% !important; width: 100%; margin-bottom: 10px;
+			padding: 0 var(--padding-md, 15px); }
 	</style>`).appendTo(document.head);
 }
 

@@ -38,6 +38,54 @@ def _webhook() -> str:
 	return url
 
 
+# Slack's answers for a webhook that no longer works (deleted, app removed, channel gone).
+_DEAD_WEBHOOK = {
+	"invalid_token",
+	"no_service",
+	"no_service_id",
+	"no_team",
+	"team_disabled",
+	"no_active_hooks",
+	"channel_not_found",
+	"channel_is_archived",
+	"action_prohibited",
+}
+
+
+def check_webhook(url: str | None = None) -> dict:
+	"""Whether the Slack webhook works (the saved one when `url` is None):
+	{"state": "ok" | "error" | "not_set", "message": ...}. Nothing is posted to the channel:
+	an empty message is sent, which a working webhook refuses with "no_text" (HTTP 400) while a
+	removed one answers "invalid_token" / "no_service" (403, 404, 410)."""
+	if url is None:
+		url = settings().get_password("slack_webhook_url", raise_exception=False) or ""
+	url = url.strip()
+	if not url:
+		return {"state": "not_set", "message": _("Not set up. No reports are sent to Slack.")}
+	if not _WEBHOOK.match(url):
+		return {
+			"state": "error",
+			"message": _("This is not a Slack Incoming Webhook URL (https://hooks.slack.com/services/...)."),
+		}
+	try:
+		response = requests.post(url, json={}, timeout=10)
+	except requests.RequestException:
+		return {"state": "error", "message": _("Cannot reach Slack. Check the server's internet connection.")}
+	answer = (response.text or "").strip()
+	if response.status_code in (403, 404, 410) or answer in _DEAD_WEBHOOK:
+		return {
+			"state": "error",
+			"message": _("Slack does not accept this webhook (removed, or its app uninstalled). Make a new one."),
+		}
+	if response.status_code == 400:
+		channel = (settings().slack_channel_name or "").strip()
+		return {
+			"state": "ok",
+			"message": _("Connected. Reports go to {0}.").format(channel) if channel else _("Connected."),
+		}
+	return {"state": "error", "message": _("Slack answered with an error (HTTP {0}).").format(response.status_code)}
+
+
 def post_message(url: str, text: str, blocks: list[dict]):
 	try:
 		response = requests.post(url, json={"text": escape(text), "blocks": blocks}, timeout=10)

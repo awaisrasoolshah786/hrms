@@ -36,6 +36,87 @@ def drive_configured() -> bool:
 	)
 
 
+def check_drive(config=None) -> dict:
+	"""Whether Google Drive works with these settings (the saved ones when `config` is None, or
+	the values being saved): {"state": "ok" | "error" | "not_set", "message": ...}. Signs in with
+	the given credentials every time (not the cached token), so new values are really tried.
+	The message names what is wrong, never a token or Google's own answer."""
+	config = config or settings()
+	values = (
+		(config.drive_client_id or "").strip(),
+		config.get_password("drive_client_secret", raise_exception=False) or "",
+		config.get_password("drive_refresh_token", raise_exception=False) or "",
+		(config.drive_folder_id or "").strip(),
+	)
+	if not any(values):
+		return {"state": "not_set", "message": _("Not set up. Screenshots are kept as private files in HRMS.")}
+	if not all(values):
+		return {
+			"state": "error",
+			"message": _("Fill in all four: Client ID, Client Secret, Refresh Token and Screenshots Folder ID."),
+		}
+	client_id, client_secret, refresh_token, folder_id = values
+
+	def failed(message):
+		return {"state": "error", "message": message}
+
+	try:
+		response = requests.post(
+			TOKEN_URL,
+			data={
+				"client_id": client_id,
+				"client_secret": client_secret,
+				"refresh_token": refresh_token,
+				"grant_type": "refresh_token",
+			},
+			timeout=(5, 20),
+		)
+	except requests.RequestException:
+		return failed(_("Cannot reach Google. Check the server's internet connection."))
+	if response.status_code != 200:
+		try:
+			code = response.json().get("error")
+		except ValueError:
+			code = None
+		if code in ("invalid_client", "unauthorized_client"):
+			return failed(_("Google does not accept the OAuth Client ID or Client Secret."))
+		if code == "invalid_grant":
+			return failed(
+				_("Google does not accept the Refresh Token (expired, revoked, or made for another client). Make a new one.")
+			)
+		return failed(_("Google refused the sign-in (HTTP {0}).").format(response.status_code))
+
+	token = response.json().get("access_token")
+	try:
+		response = requests.get(
+			f"{FILES_URL}/{folder_id}",
+			params={"fields": "id,name,mimeType,trashed"},
+			headers={"Authorization": f"Bearer {token}"},
+			timeout=(5, 20),
+		)
+	except requests.RequestException:
+		return failed(_("Cannot reach Google Drive. Check the server's internet connection."))
+	if response.status_code == 404:
+		return failed(
+			_(
+				"Signed in, but the Screenshots Folder ID was not found. Check the ID, and that the folder belongs to the same Google account."
+			)
+		)
+	if response.status_code == 403:
+		return failed(_("Signed in, but this Google account may not open the Screenshots folder."))
+	if response.status_code != 200:
+		return failed(_("Google Drive answered with an error (HTTP {0}).").format(response.status_code))
+	folder = response.json()
+	if folder.get("mimeType") != FOLDER_TYPE:
+		return failed(_("The Screenshots Folder ID is a file, not a folder."))
+	if folder.get("trashed"):
+		return failed(_("The Screenshots folder is in the Drive trash."))
+	return {
+		"state": "ok",
+		"message": _("Connected. Screenshots go to the folder {0}.").format(folder.get("name")),
+	}
+
+
 def _unavailable(response=None):
 	if response is not None:
 		frappe.logger("monitoring").warning(f"Google Drive request failed (HTTP {response.status_code}).")
