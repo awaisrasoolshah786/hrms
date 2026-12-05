@@ -455,6 +455,7 @@ class EmployeeMonitoring {
 					<div class="em-section-title em-shots-title text-base-semibold text-ink-gray-9"></div>
 				</div>
 				<div class="em-days-pick">
+					<span class="em-shot-rule"></span>
 					<span class="em-shots-range text-sm text-ink-gray-5"></span>
 					<button class="btn btn-default btn-sm icon-btn em-shots-calendar"
 						title="${esc(__("Show 7 days up to a date"))}"
@@ -467,7 +468,105 @@ class EmployeeMonitoring {
 		this.$body.append($shots);
 		$shots.get(0).style.setProperty("--em-sticky-top", `${this.sticky_top()}px`);
 		$shots.find(".em-shots-calendar").on("click", () => this.pick_screenshot_days(employee, $shots));
+		$(`<button class="btn btn-default btn-sm icon-btn em-shot-settings"
+			title="${esc(__("Screenshot settings for this employee"))}"
+			aria-label="${esc(__("Screenshot settings for this employee"))}">${frappe.utils.icon("settings", "sm")}</button>`)
+			.insertAfter($shots.find(".em-shots-calendar"))
+			.on("click", () => this.edit_screenshot_rule(employee, $shots));
+		this.load_screenshot_rule(employee, $shots);
 		this.load_screenshot_folders(employee, $shots, this.date());
+	}
+
+	// --- screenshots: this employee's setting (on/off, how often) ---------------------------
+
+	async load_screenshot_rule(employee, $section) {
+		let rule = null;
+		try {
+			rule = await frappe.xcall(`${API}.get_screenshot_rule`, { employee });
+		} catch (e) {
+			rule = null;
+		}
+		if (employee !== this.employee) return;
+		this.show_screenshot_rule($section, rule);
+	}
+
+	show_screenshot_rule($section, rule) {
+		$section.data("rule", rule);
+		const $chip = $section.find(".em-shot-rule");
+		if (!rule) return $chip.empty();
+		const label = rule.enabled ? __("Every {0}s", [rule.interval]) : __("Screenshots off");
+		const hint = rule.custom ? __("Set for this employee") : __("Default from Monitoring Settings");
+		$chip.attr("title", hint).html(badge(rule.custom ? `${label} · ${__("Custom")}` : label, rule.enabled ? "gray" : "red"));
+	}
+
+	// Dialog: defaults, or on/off and how often for this employee. Needs the Administrator password.
+	edit_screenshot_rule(employee, $section) {
+		const rule = $section.data("rule");
+		if (!rule) return;
+		const default_text = rule.default_enabled
+			? __("Default: every {0} seconds", [rule.default_interval])
+			: __("Default: screenshots off");
+		const dialog = new frappe.ui.Dialog({
+			title: __("Screenshots for this Employee"),
+			size: "small",
+			fields: [
+				{
+					fieldname: "use_default",
+					fieldtype: "Check",
+					label: __("Use Monitoring Settings default"),
+					default: rule.custom ? 0 : 1,
+					description: default_text,
+				},
+				{
+					// only the time: 10 to 600 seconds, or 0 for no screenshots of this employee
+					fieldname: "interval",
+					fieldtype: "Int",
+					label: __("Screenshot Every (seconds)"),
+					default: rule.enabled ? rule.interval : 0,
+					description: __("10 to 600 seconds. 0 turns screenshots off for this employee."),
+					depends_on: "eval:!doc.use_default",
+				},
+				{ fieldtype: "Section Break" },
+				{
+					fieldname: "password",
+					fieldtype: "Password",
+					label: __("Admin Password"),
+					reqd: 1,
+					description: __("The Monitoring admin password. Ask your administrator for it."),
+				},
+			],
+			secondary_action_label: __("Cancel"),
+			secondary_action: () => dialog.hide(),
+			primary_action_label: __("Save"),
+			primary_action: (values) => {
+				const interval = cint(values.interval);
+				if (!values.use_default && interval !== 0 && (interval < 10 || interval > 600)) {
+					frappe.msgprint(__("Screenshot Every must be 0 (off) or between 10 and 600 seconds."));
+					return;
+				}
+				dialog.disable_primary_action();
+				frappe
+					.xcall(`${API}.set_screenshot_rule`, {
+						employee,
+						password: values.password,
+						use_default: values.use_default ? 1 : 0,
+						enabled: interval ? 1 : 0,
+						interval: interval || rule.default_interval || 60, // kept valid while off
+					})
+					.then((saved) => {
+						dialog.hide();
+						this.show_screenshot_rule($section, saved);
+						frappe.show_alert({ message: __("Screenshot setting saved."), indicator: "green" });
+					})
+					.catch(() => dialog.set_value("password", ""))
+					.finally(() => dialog.enable_primary_action());
+			},
+		});
+		dialog.fields_dict.password.disable_password_checks();
+		dialog.$wrapper.find(".modal-body").css({ "min-height": "auto", "padding-bottom": "0" });
+		dialog.standard_actions.css({ width: "100%" });
+		dialog.get_secondary_btn().css({ "margin-right": "auto" });
+		dialog.show();
 	}
 
 	// --- screenshots: day folders ---------------------------------------------------------

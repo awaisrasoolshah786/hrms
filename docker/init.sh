@@ -46,6 +46,15 @@ if env("PUBLIC_URL"):
     conf["host_name"] = url
 else:
     conf.pop("host_name", None)
+# Password asked before Monitoring Settings change or a secret there is shown, so the
+# Administrator's own login password never has to be shared. Empty: the Administrator's
+# login password is asked instead.
+if env("MONITORING_ADMIN_PASSWORD"):
+    conf["monitoring_admin_password"] = env("MONITORING_ADMIN_PASSWORD")
+    print("Monitoring: admin password set from docker/.env")
+else:
+    conf.pop("monitoring_admin_password", None)
+    print("Monitoring: MONITORING_ADMIN_PASSWORD is empty, the Administrator's login password is asked")
 tmp = path + ".tmp"
 with open(tmp, "w") as f:
     json.dump(conf, f, indent=1, sort_keys=True)

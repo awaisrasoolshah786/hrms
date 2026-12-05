@@ -251,9 +251,9 @@ function ask_admin_password({ title, primary_label, method, args, on_success }) 
 			{
 				fieldname: "admin_password",
 				fieldtype: "Password",
-				label: __("Administrator Password"),
+				label: __("Admin Password"),
 				reqd: 1,
-				description: __("The password of the Administrator account."),
+				description: __("The Monitoring admin password. Ask your administrator for it."),
 			},
 		],
 		secondary_action_label: __("Cancel"),

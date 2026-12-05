@@ -192,16 +192,20 @@ def get_screenshots(employee: str, date: str | None = None, offset: int = 0) -> 
 	}
 
 
-# Seeing the Desktop Sign-out Password and saving Monitoring Settings both need the
-# Administrator account's password, so only whoever knows it can do them.
+# Seeing a saved secret and changing Monitoring Settings need the Monitoring admin password:
+# MONITORING_ADMIN_PASSWORD in docker/.env (site_config "monitoring_admin_password"), which can be
+# given to someone without sharing an account. When it is not set, the Administrator account's
+# login password is asked instead.
 ADMIN_PASSWORD_TRIES = 5  # per user, per ADMIN_PASSWORD_WINDOW seconds
 ADMIN_PASSWORD_WINDOW = 300
 SAVE_CONFIRM_SECONDS = 120  # how long a confirmation allows one save
 
 
 def _check_admin_password(password: str):
-	"""Throws unless `password` is the Administrator account's password. A few tries per user
-	only, so the password cannot be guessed through this."""
+	"""Throws unless `password` is the Monitoring admin password (or, when none is set, the
+	Administrator account's). A few tries per user only, so it cannot be guessed through this."""
+	import hmac
+
 	from frappe.utils.password import check_password
 
 	require_hr()
@@ -213,11 +217,16 @@ def _check_admin_password(password: str):
 	if frappe.cache.incrby(key, 1) > ADMIN_PASSWORD_TRIES:
 		raise frappe.TooManyRequestsError(_("Too many attempts. Please wait 5 minutes and try again."))
 
+	expected = frappe.conf.get("monitoring_admin_password")
+	if expected:
+		if not hmac.compare_digest(str(password or "").encode(), str(expected).encode()):
+			frappe.throw(_("That is not the admin password."), title=_("Wrong Password"))
+		return
 	try:
 		check_password("Administrator", password or "")
 	except frappe.AuthenticationError:
 		# a plain validation error: a 401 would make the browser treat it as an expired session
-		frappe.throw(_("That is not the Administrator password."), title=_("Wrong Password"))
+		frappe.throw(_("That is not the admin password."), title=_("Wrong Password"))
 
 
 def save_confirmation_key(user: str) -> str:
@@ -247,6 +256,50 @@ def confirm_settings_save(password: str) -> bool:
 		save_confirmation_key(frappe.session.user), 1, expires_in_sec=SAVE_CONFIRM_SECONDS
 	)
 	return True
+
+
+def _screenshot_rule_info(employee: str) -> dict:
+	"""This employee's screenshot setting: their own row in Monitoring Settings > Per Employee,
+	else the defaults."""
+	config = frappe.get_single("Monitoring Settings")
+	row = next((rule for rule in config.employee_rules if rule.employee == employee), None)
+	return {
+		"custom": bool(row),
+		"enabled": bool(row.screenshots_enabled if row else config.screenshots_enabled),
+		"interval": cint((row.screenshot_interval_seconds if row else config.screenshot_interval_seconds) or 60),
+		"default_enabled": bool(config.screenshots_enabled),
+		"default_interval": cint(config.screenshot_interval_seconds or 60),
+	}
+
+
+@frappe.whitelist()
+def get_screenshot_rule(employee: str) -> dict:
+	require_hr()
+	_employee(employee)
+	return _screenshot_rule_info(employee)
+
+
+@frappe.whitelist(methods=["POST"])
+def set_screenshot_rule(
+	employee: str, password: str, use_default: int = 0, enabled: int = 1, interval: int = 60
+) -> dict:
+	"""Sets this employee's screenshot setting (on/off and how often) or puts them back on the
+	defaults; needs the Administrator password. The laptop picks it up on its next heartbeat."""
+	_employee(employee)
+	_check_admin_password(password)
+	config = frappe.get_doc("Monitoring Settings")
+	row = next((rule for rule in config.employee_rules if rule.employee == employee), None)
+	if cint(use_default):
+		if row:
+			config.remove(row)
+	else:
+		if not row:
+			row = config.append("employee_rules", {"employee": employee})
+		row.screenshots_enabled = 1 if cint(enabled) else 0
+		row.screenshot_interval_seconds = cint(interval)
+	config.flags.admin_confirmed = True  # the Administrator password was just checked
+	config.save()
+	return _screenshot_rule_info(employee)
 
 
 SCREENSHOT_FOLDER_DAYS = 7

@@ -59,8 +59,8 @@ class MonitoringSettings(Document):
 
 		if not frappe.cache.get_value(save_confirmation_key(frappe.session.user)):
 			frappe.throw(
-				_("Enter the Administrator password to save Monitoring Settings."),
-				title=_("Administrator Password Needed"),
+				_("Enter the admin password to save Monitoring Settings."),
+				title=_("Admin Password Needed"),
 			)
 		# used up in on_update, once the save went through (a failed save can be retried)
 		self.flags.used_admin_confirmation = True

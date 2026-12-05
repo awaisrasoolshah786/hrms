@@ -32,6 +32,7 @@ services:
       - MAIL_FROM=${MAIL_FROM:-}
       - MAIL_FROM_NAME=${MAIL_FROM_NAME:-}
       - PUBLIC_URL=${PUBLIC_URL:-}
+      - MONITORING_ADMIN_PASSWORD=${MONITORING_ADMIN_PASSWORD:-}
       # Trust the X-Forwarded-For header of the proxy in front (ngrok), so HRMS sees each
       # visitor's real address instead of Docker's gateway (172.20.0.1) for everyone.
       - USE_PROXY=1
