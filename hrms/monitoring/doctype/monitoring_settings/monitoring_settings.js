@@ -26,6 +26,7 @@ frappe.ui.form.on("Monitoring Settings", {
 
 	refresh(frm) {
 		show_work_day_clock(frm);
+		limit_employee_rules_height(frm);
 		// The password strength bar ("Average", "Strong") sits over the field's label by default;
 		// show it under the input box instead, the full width of the field.
 		const password = frm.fields_dict.signout_password;
@@ -155,7 +156,39 @@ frappe.ui.form.on("Monitoring Settings", {
 });
 
 // Secret fields; the server keeps the same list (hrms.monitoring.api.SECRET_FIELDS).
-const SECRET_FIELDS = ["signout_password", "drive_client_secret", "drive_refresh_token", "slack_webhook_url"];
+frappe.ui.form.on("Monitoring Employee Rule", {
+	employee_rules_add(frm) {
+		setTimeout(() => limit_employee_rules_height(frm), 0);
+	},
+});
+
+// "Screenshot Settings per Employee" shows at most 5 rows; more rows scroll inside the table.
+// While a row is open for editing, the table shows in full so its form is not squeezed.
+const EMPLOYEE_RULES_VISIBLE_ROWS = 5;
+
+function limit_employee_rules_height(frm) {
+	const grid = frm.fields_dict.employee_rules && frm.fields_dict.employee_rules.grid;
+	if (!grid) return;
+	if (!document.getElementById("em-employee-rules-scroll")) {
+		$(`<style id="em-employee-rules-scroll">
+			.frappe-control[data-fieldname="employee_rules"] .grid-body .rows {
+				max-height: calc(var(--em-rule-row-height, 41px) * ${EMPLOYEE_RULES_VISIBLE_ROWS});
+				overflow-y: auto;
+			}
+			.frappe-control[data-fieldname="employee_rules"] .grid-body .rows:has(.grid-row-open) {
+				max-height: none;
+				overflow-y: visible;
+			}
+		</style>`).appendTo("head");
+	}
+	// Use the real height of one row, so exactly 5 rows show whatever the theme's spacing.
+	const row = grid.wrapper.find(".grid-body .rows > .grid-row").first();
+	if (row.length && row.outerHeight()) {
+		grid.wrapper[0].style.setProperty("--em-rule-row-height", `${row.outerHeight()}px`);
+	}
+}
+
+const SECRET_FIELDS =["signout_password", "drive_client_secret", "drive_refresh_token", "slack_webhook_url"];
 
 // A badge beside the "Google Drive" and "Slack Reports" headings: green when it works, red when
 // it does not, gray when not set up. The reason is a line at the top of the section. Clicking the
