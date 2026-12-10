@@ -17,13 +17,15 @@ path = sys.argv[1]
 with open(path) as f:
     conf = json.load(f)
 env = os.environ.get
-mail_keys = ("mail_server", "mail_port", "use_tls", "mail_login", "mail_password",
+mail_keys = ("mail_server", "mail_port", "use_tls", "use_ssl", "mail_login", "mail_password",
              "auto_email_id", "email_sender_name")
 if env("SMTP_HOST") and env("SMTP_USER") and env("SMTP_PASSWORD"):
     conf.update({
         "mail_server": env("SMTP_HOST"),
         "mail_port": int(env("SMTP_PORT") or 587),
-        "use_tls": 1,
+        # SMTP_SSL=1: SSL from the start (port 465); otherwise STARTTLS (port 587)
+        "use_ssl": 1 if env("SMTP_SSL") == "1" else 0,
+        "use_tls": 0 if env("SMTP_SSL") == "1" else 1,
         "mail_login": env("SMTP_USER"),
         "mail_password": env("SMTP_PASSWORD"),
         "auto_email_id": env("MAIL_FROM") or env("SMTP_USER"),
