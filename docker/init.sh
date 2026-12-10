@@ -66,6 +66,10 @@ if [ -f "$SETUP_DONE" ]; then
     echo "Bench already exists, skipping init"
     cd "$BENCH_DIR"
     apply_env_settings
+    # The Flow AI server (Frappe's assistant panel) is not part of the Procfile: it starts only on
+    # install and migrate, and a container restart stops it. Start it again here; a failure must
+    # not keep the site down.
+    bench flow-server start || echo "Flow server did not start; the assistant panel stays unavailable"
     bench start
     exit 0
 fi
