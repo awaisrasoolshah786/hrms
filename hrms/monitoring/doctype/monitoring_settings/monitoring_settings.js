@@ -24,8 +24,48 @@ frappe.ui.form.on("Monitoring Settings", {
 		show_work_day_clock(frm);
 	},
 
+	upload_mode(frm) {
+		show_upload_status(frm);
+	},
+
+	upload_interval_seconds(frm) {
+		show_upload_status(frm);
+	},
+
+	slack_employees_mode(frm) {
+		show_slack_employees(frm);
+	},
+
+	slack_employees(frm) {
+		show_slack_employees(frm);
+	},
+
+	upload_times_add(frm) {
+		add_row_delete_buttons(frm);
+	},
+
+	// "Upload Now": every laptop that is on sends all the data it has saved.
+	upload_now(frm) {
+		frappe.confirm(
+			__("Ask every laptop to send all the work data it has saved now?"),
+			() =>
+				frappe.xcall("hrms.monitoring.api.request_upload_now").then((r) =>
+					frappe.msgprint({
+						title: __("Upload Now"),
+						indicator: "green",
+						message: __(
+							"{0} laptop(s) are on now and will send their data within about a minute. Laptops that are off send it when they are next switched on.",
+							[r.online],
+						),
+					}),
+				),
+		);
+	},
+
 	refresh(frm) {
 		show_work_day_clock(frm);
+		show_upload_status(frm);
+		add_row_delete_buttons(frm);
 		limit_employee_rules_height(frm);
 		// The password strength bar ("Average", "Strong") sits over the field's label by default;
 		// show it under the input box instead, the full width of the field.
@@ -95,6 +135,7 @@ frappe.ui.form.on("Monitoring Settings", {
 				frm.fields_dict.slack_monthly_enabled.wrapper,
 			);
 		}
+		show_slack_employees(frm);
 
 		frm.add_custom_button(__("Open Employee Monitoring"), () =>
 			frappe.set_route("employee-monitoring"),
@@ -256,6 +297,184 @@ function show_connection_status(frm, refresh = false) {
 		);
 }
 
+frappe.ui.form.on("Monitoring Upload Time", {
+	upload_time(frm) {
+		show_upload_status(frm);
+	},
+	// Frappe fires "<table>_remove" on the child doctype, not on the parent form.
+	upload_times_remove(frm) {
+		show_upload_status(frm);
+	},
+});
+
+// Slack Reports: two buttons choosing whose reports are sent: "All Employees" (every active
+// employee, new ones included) or "Selected Employees" (only the ones picked in the box under it).
+const SLACK_EMPLOYEE_MODES = [
+	{ value: "All Employees", label: __("All Employees") },
+	{ value: "Selected Employees", label: __("Selected Employees") },
+];
+
+function show_slack_employees(frm) {
+	const field = frm.fields_dict.slack_employees;
+	const checks = frm.fields_dict.slack_monthly_enabled;
+	if (!field || !field.wrapper || !checks || !checks.wrapper) return;
+	add_settings_style();
+	const $body = $(checks.wrapper).closest(".section-body");
+	let $block = $body.children(".em-slack-employees");
+	if (!$block.length) {
+		$block = $(`<div class="em-slack-employees">
+			<div class="em-slack-employees-label">${__("Send Reports For")}</div>
+			<div class="em-upload-pill" role="tablist"></div></div>`);
+		const $pill = $block.children(".em-upload-pill");
+		SLACK_EMPLOYEE_MODES.forEach(({ value, label }) => {
+			$(`<button type="button" class="btn btn-sm em-upload-mode" role="tab"></button>`)
+				.attr("data-mode", value)
+				.text(label)
+				.on("click", () => {
+					if ((frm.doc.slack_employees_mode || "All Employees") !== value)
+						frm.set_value("slack_employees_mode", value);
+				})
+				.appendTo($pill);
+		});
+	}
+	$block.appendTo($body);
+	// the employee picker goes under the buttons, across the section
+	$(field.wrapper)
+		.appendTo($body)
+		.css({ "flex-basis": "100%", width: "100%", "padding-left": "var(--padding-md, 15px)", "padding-right": "var(--padding-md, 15px)" });
+	const mode = frm.doc.slack_employees_mode === "Selected Employees" ? "Selected Employees" : "All Employees";
+	$block.find(".em-upload-mode").each(function () {
+		const active = $(this).attr("data-mode") === mode;
+		$(this).toggleClass("active", active).attr("aria-selected", active ? "true" : "false");
+	});
+	let $hint = $block.children(".em-slack-employees-hint");
+	if (!$hint.length) $hint = $(`<div class="em-slack-employees-hint small text-muted"></div>`).appendTo($block);
+	const count = (frm.doc.slack_employees || []).filter((row) => row.employee).length;
+	$hint.text(
+		mode === "All Employees"
+			? __("Reports are sent for every active employee, including employees added later.")
+			: count
+				? __("Reports are sent only for the {0} employee(s) chosen below.", [count])
+				: __("Choose the employees below. Until one is chosen, no reports are sent."),
+	);
+}
+
+// Upload Times table: a remove (bin) button next to each row's edit pencil.
+function add_row_delete_buttons(frm) {
+	const grid = frm.fields_dict.upload_times && frm.fields_dict.upload_times.grid;
+	if (!grid) return;
+	add_settings_style();
+	if (!grid.__em_delete_wrapped) {
+		// The grid redraws its rows on every refresh; put the buttons back each time.
+		const refresh = grid.refresh.bind(grid);
+		grid.refresh = (...args) => {
+			const result = refresh(...args);
+			setTimeout(() => draw_row_delete_buttons(frm, grid));
+			return result;
+		};
+		grid.__em_delete_wrapped = true;
+	}
+	draw_row_delete_buttons(frm, grid);
+}
+
+function draw_row_delete_buttons(frm, grid) {
+	const editable = grid.is_editable ? grid.is_editable() : true;
+	(grid.grid_rows || []).forEach((row) => {
+		if (!row || !row.row) return;
+		const $pencil = row.row.find(".btn-open-row").first();
+		if (!$pencil.length) return;
+		const $cell = $pencil.parent();
+		$cell.addClass("em-row-actions");
+		let $button = $cell.find(".em-row-delete");
+		if (!editable) {
+			$button.remove();
+			return;
+		}
+		if ($button.length) return;
+		$button = $(`<div class="em-row-delete" role="button" title="${__("Remove")}">
+			<a>${frappe.utils.icon("delete", "xs")}</a></div>`);
+		$button.on("click", (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			row.remove();
+			show_upload_status(frm);
+		});
+		$pencil.after($button);
+	});
+}
+
+// "Laptop Data Upload": a badge beside the heading like Google Drive / Slack (green when the
+// chosen mode is set up, gray when laptops only send on Check In, Break and sign-out), a line
+// saying when laptops send, two buttons choosing the mode ("Upload Every (Seconds)" or "Upload
+// Times": only the chosen one is used and shown), and "Upload Now" across the end of the section.
+const UPLOAD_MODES = [
+	{ value: "Upload Every", label: __("Upload Every (Seconds)") },
+	{ value: "Upload Times", label: __("Upload Times") },
+];
+
+function show_upload_status(frm) {
+	add_settings_style();
+	const section = frm.fields_dict.upload_section;
+	if (!section || !section.head) return;
+	let $badge = section.head.find(".em-upload-badge");
+	if (!$badge.length) {
+		$badge = $(`<span class="indicator-pill em-conn-badge em-upload-badge"></span>`).appendTo(section.head);
+	}
+	const $body = $(section.wrapper).find(".section-body").first();
+	let $message = $body.children(".em-conn-message");
+	if (!$message.length) $message = $(`<div class="em-conn-message small text-muted"></div>`);
+	$message.prependTo($body);
+
+	const mode = frm.doc.upload_mode === "Upload Every" ? "Upload Every" : "Upload Times";
+	let $modes = $body.children(".em-upload-modes");
+	if (!$modes.length) {
+		// Full-width row, so the fields start below it; the grey pill inside is only as wide as its buttons.
+		$modes = $(`<div class="em-upload-modes"><div class="em-upload-pill" role="tablist"></div></div>`);
+		const $pill = $modes.children(".em-upload-pill");
+		UPLOAD_MODES.forEach(({ value, label }) => {
+			$(`<button type="button" class="btn btn-sm em-upload-mode" role="tab"></button>`)
+				.attr("data-mode", value)
+				.text(label)
+				.on("click", () => {
+					if (frm.doc.upload_mode !== value) frm.set_value("upload_mode", value);
+				})
+				.appendTo($pill);
+		});
+	}
+	$modes.insertAfter($message);
+	$modes.find(".em-upload-mode").each(function () {
+		const active = $(this).attr("data-mode") === mode;
+		$(this).toggleClass("active", active).attr("aria-selected", active ? "true" : "false");
+	});
+
+	const button = frm.fields_dict.upload_now;
+	if (button && button.wrapper) {
+		$(button.wrapper)
+			.appendTo($body)
+			.css({ "flex-basis": "100%", width: "100%", "padding-left": "var(--padding-md, 15px)", "padding-right": "var(--padding-md, 15px)" });
+	}
+
+	const seconds = mode === "Upload Every" ? cint(frm.doc.upload_interval_seconds) : 0;
+	const times = (mode === "Upload Times" ? frm.doc.upload_times || [] : [])
+		.map((row) => row.upload_time)
+		.filter(Boolean)
+		.sort()
+		.map((t) => moment(t, "HH:mm:ss").format("hh:mm A"));
+	const parts = [];
+	if (seconds > 0) parts.push(__("every {0} while the employee is working", [format_every(seconds)]));
+	if (times.length) parts.push(__("every day at {0}", [times.join(", ")]));
+	parts.push(__("on Check In, Break and sign-out"));
+	const badge = CONNECTION_BADGES[seconds > 0 || times.length ? "ok" : "not_set"];
+	$badge.attr("class", `indicator-pill em-conn-badge em-upload-badge ${badge.color}`).text(badge.label);
+	$message.text(__("Laptops send their data: {0}.", [parts.join("; ")]));
+}
+
+function format_every(seconds) {
+	if (seconds % 3600 === 0) return seconds === 3600 ? __("hour") : __("{0} hours", [seconds / 3600]);
+	if (seconds % 60 === 0) return seconds === 60 ? __("minute") : __("{0} minutes", [seconds / 60]);
+	return __("{0} seconds", [seconds]);
+}
+
 // Slack checkboxes: 3 across when there is room, 2 + 1 when narrower, 1 per row on a phone.
 // !important: Frappe's own column and control styles would otherwise size these elements.
 function add_settings_style() {
@@ -272,6 +491,30 @@ function add_settings_style() {
 		.em-conn-badge { margin-left: 10px; border: 0; cursor: pointer; vertical-align: middle; }
 		.em-conn-message { flex: 0 0 100% !important; width: 100%; margin-bottom: 10px;
 			padding: 0 var(--padding-md, 15px); }
+		/* Laptop Data Upload: the two mode buttons, as one segmented switch */
+		.em-upload-modes { flex: 0 0 100% !important; width: 100%; margin-bottom: 16px;
+			padding: 0 var(--padding-md, 15px); }
+		.em-upload-pill { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; max-width: 100%;
+			background: var(--control-bg, #f4f5f6); border-radius: var(--border-radius-md, 8px); }
+		.em-upload-mode { border: 0 !important; background: transparent; color: var(--text-muted);
+			box-shadow: none !important; padding: 6px 14px; border-radius: var(--border-radius, 6px); }
+		.em-upload-mode:hover { color: var(--text-color); }
+		/* Upload Every: input and its help text use the full width of the section */
+		.frappe-control[data-fieldname="upload_interval_seconds"] { max-width: 100% !important; width: 100%; }
+		.em-upload-mode.active { background: var(--fg-color, #fff); color: var(--text-color);
+			font-weight: 600; box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.1)) !important; }
+		.em-slack-employees { flex: 0 0 100% !important; width: 100%; margin: 4px 0 12px;
+			padding: 0 var(--padding-md, 15px); }
+		.em-slack-employees-label { font-size: var(--text-sm, 13px); color: var(--text-color); margin-bottom: 8px; }
+		.em-slack-employees-hint { margin-top: 8px; }
+		/* Upload Times rows: edit pencil and remove bin side by side */
+		.em-row-actions { display: flex !important; align-items: center; justify-content: center;
+			gap: 6px; max-width: 64px !important; flex: 0 0 64px !important; }
+		.em-row-delete { cursor: pointer; line-height: unset; display: flex; align-items: center; }
+		.em-row-delete a { display: flex; }
+		.em-row-delete:hover .icon { stroke: var(--red-500, #e03636); }
+		.frappe-control[data-fieldname="upload_times"] .grid-heading-row .col:last-child {
+			max-width: 64px !important; flex: 0 0 64px !important; }
 	</style>`).appendTo(document.head);
 }
 

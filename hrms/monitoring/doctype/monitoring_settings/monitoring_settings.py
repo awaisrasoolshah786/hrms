@@ -40,6 +40,26 @@ class MonitoringSettings(Document):
 			if not 10 <= (rule.screenshot_interval_seconds or 0) <= 600:
 				frappe.throw(_("Row {0}: Screenshot Every must be between 10 and 600 seconds.").format(rule.idx))
 
+		self.upload_mode = self.upload_mode or "Upload Times"
+		self.upload_interval_seconds = self.upload_interval_seconds or 0
+		if self.upload_interval_seconds and not 30 <= self.upload_interval_seconds <= 86400:
+			frappe.throw(_("Upload Every must be 0 (off) or between 30 seconds and 86400 seconds (one day)."))
+		times = set()
+		for row in self.upload_times:
+			key = str(row.upload_time)
+			if key in times:
+				frappe.throw(_("Upload Times row {0}: {1} is listed twice.").format(row.idx, key))
+			times.add(key)
+
+		self.slack_employees_mode = self.slack_employees_mode or "All Employees"
+		chosen = set()
+		for row in self.slack_employees:
+			if row.employee in chosen:
+				frappe.throw(_("Slack Reports: {0} is chosen twice.").format(row.employee))
+			chosen.add(row.employee)
+		if self.slack_employees_mode == "Selected Employees" and not chosen:
+			frappe.throw(_("Slack Reports: choose at least one employee, or pick All Employees."))
+
 		if self.drive_folder_id:
 			self.drive_folder_id = self.drive_folder_id.strip()
 			if not re.fullmatch(r"[A-Za-z0-9_-]{10,100}", self.drive_folder_id):

@@ -13,7 +13,6 @@
   "general_inputs_section_2",
   "device_token_days",
   "column_break_general_2",
-  "daily_upload_time",
   "screenshots_section",
   "screenshots_enabled",
   "screenshot_limits_section",
@@ -22,6 +21,12 @@
   "screenshot_max_mb",
   "rules_section",
   "employee_rules",
+  "upload_section",
+  "upload_mode",
+  "upload_interval_seconds",
+  "upload_times",
+  "upload_now",
+  "upload_now_requested_at",
   "drive_section",
   "drive_help",
   "drive_client_id",
@@ -37,6 +42,8 @@
   "slack_daily_time",
   "slack_weekly_enabled",
   "slack_monthly_enabled",
+  "slack_employees_mode",
+  "slack_employees",
   "slack_daily_last_date",
   "slack_weekly_last_start",
   "slack_monthly_last_start",
@@ -105,12 +112,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "daily_upload_time",
-   "fieldtype": "Time",
-   "label": "Daily Upload Time",
-   "description": "Once a day at this time (server time zone), every laptop sends all the work data it has saved (activity, app usage, screenshots) to HRMS and then deletes it from the laptop. Laptops also send everything on Check In, on Break and before signing out. Empty: no daily upload."
-  },
-  {
    "fieldname": "screenshots_section",
    "fieldtype": "Section Break",
    "label": "Screenshots",
@@ -153,6 +154,53 @@
    "fieldtype": "Table",
    "label": "Screenshot Settings per Employee",
    "options": "Monitoring Employee Rule"
+  },
+  {
+   "fieldname": "upload_section",
+   "fieldtype": "Section Break",
+   "label": "Laptop Data Upload",
+   "collapsible": 1,
+   "description": "Laptops keep the work data they record (activity, app usage, screenshots) and send it to HRMS only at the moments set here. Each item is deleted from the laptop once HRMS has it. A laptop also always sends everything on Check In, on Break and before signing out. HRMS never calls the laptops: a laptop that is switched off sends its data when it is next on."
+  },
+  {
+   "fieldname": "upload_mode",
+   "fieldtype": "Select",
+   "label": "Upload Mode",
+   "options": "Upload Times\nUpload Every",
+   "default": "Upload Times",
+   "hidden": 1,
+   "description": "Which of the two is used: the buttons above the fields choose it."
+  },
+  {
+   "fieldname": "upload_interval_seconds",
+   "fieldtype": "Int",
+   "label": "Upload Every (seconds)",
+   "default": "0",
+   "non_negative": 1,
+   "description": "While the employee is checked in and active (not idle and not on a break), the laptop sends its new data this often. For example 300 = every 5 minutes, 3600 = every hour. 0: off. Smallest: 30.",
+   "depends_on": "eval:doc.upload_mode==\"Upload Every\""
+  },
+  {
+   "fieldname": "upload_times",
+   "fieldtype": "Table",
+   "label": "Upload Times",
+   "options": "Monitoring Upload Time",
+   "description": "Every day at each of these times (server time zone), every laptop that is on sends everything it has saved up to then. Add as many times as you need.",
+   "depends_on": "eval:doc.upload_mode!=\"Upload Every\""
+  },
+  {
+   "fieldname": "upload_now",
+   "fieldtype": "Button",
+   "label": "Upload Now",
+   "description": "Every laptop that is on sends all the data it has saved, within about a minute. Laptops that are off send it when they are next switched on."
+  },
+  {
+   "fieldname": "upload_now_requested_at",
+   "fieldtype": "Datetime",
+   "label": "Upload Now Requested At",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "drive_section",
@@ -235,6 +283,22 @@
    "fieldtype": "Check",
    "label": "Send Monthly Report",
    "description": "On the 1st, for the month before."
+  },
+  {
+   "fieldname": "slack_employees_mode",
+   "fieldtype": "Select",
+   "label": "Report For",
+   "options": "All Employees\nSelected Employees",
+   "default": "All Employees",
+   "hidden": 1
+  },
+  {
+   "fieldname": "slack_employees",
+   "fieldtype": "Table MultiSelect",
+   "label": "Employees",
+   "options": "Monitoring Slack Employee",
+   "depends_on": "eval:doc.slack_employees_mode==\"Selected Employees\"",
+   "description": "Only these employees' reports are sent to Slack."
   },
   {
    "fieldname": "slack_daily_last_date",
@@ -337,7 +401,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-14 15:00:00.000000",
+ "modified": "2026-12-14 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Monitoring",
  "name": "Monitoring Settings",

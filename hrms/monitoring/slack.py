@@ -224,10 +224,24 @@ def _messages(period: str, day: dt.date, employees: list, reports: dict, statuse
 	return messages
 
 
+def report_employees() -> list[str] | None:
+	"""The employees Slack reports are for: None for every active employee (new ones included),
+	else the ones chosen under Slack Reports > Selected Employees."""
+	config = settings()
+	if config.slack_employees_mode != "Selected Employees":
+		return None
+	return [row.employee for row in config.slack_employees if row.employee]
+
+
 def post_reports(period: str, day: dt.date, employees: list[str] | None = None, skip_if_nobody=False) -> int:
-	"""Posts the day / week / month containing `day`; returns how many messages were posted."""
+	"""Posts the day / week / month containing `day`; returns how many messages were posted.
+	With no `employees`, it is for the employees chosen in Monitoring Settings > Slack Reports."""
 	url = _webhook()
 	filters = {"status": "Active"}
+	if not employees:
+		employees = report_employees()
+		if employees is not None and not employees:
+			return 0
 	if employees:
 		filters["name"] = ["in", employees]
 	rows = frappe.get_all("Employee", filters=filters, fields=["name", "employee_name"], order_by="name asc")

@@ -388,7 +388,8 @@ def connection_status(refresh: int = 0) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def send_slack_report(period: str = "day", employee: str | None = None, date: str | None = None) -> dict:
-	"""Posts a report to the Slack channel now: every employee, or only `employee`."""
+	"""Posts a report to the Slack channel now: the employees chosen under Slack Reports
+	(every employee when "All Employees"), or only `employee`."""
 	from hrms.monitoring.slack import post_reports
 
 	require_hr()
@@ -397,6 +398,27 @@ def send_slack_report(period: str = "day", employee: str | None = None, date: st
 	if employee:
 		_employee(employee)
 	return {"messages": post_reports(period, _work_day(date), [employee] if employee else None)}
+
+
+@frappe.whitelist(methods=["POST"])
+def request_upload_now() -> dict:
+	""""Upload Now" in Monitoring Settings: every laptop sends all the data it has saved.
+
+	Laptops are never called: each one sees the request in its next heartbeat (about every
+	30 seconds) and uploads; one that is off uploads when it is next switched on.
+	"""
+	from hrms.monitoring.utils import ONLINE_WINDOW
+
+	require_hr()
+	frappe.has_permission("Monitoring Settings", "write", throw=True)
+	now = utcnow()
+	# not a settings change: no new "modified", so a form open elsewhere still saves
+	frappe.db.set_single_value("Monitoring Settings", "upload_now_requested_at", to_db(now), update_modified=False)
+	frappe.clear_document_cache("Monitoring Settings", "Monitoring Settings")
+	online = frappe.db.count(
+		"Monitoring Device", {"is_active": 1, "last_seen_at": [">", to_db(now - ONLINE_WINDOW)]}
+	)
+	return {"online": online}
 
 
 # --- desktop app download, for every employee -------------------------------------------------

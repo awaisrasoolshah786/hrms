@@ -106,23 +106,42 @@ def day_offset_minutes(day: dt.date) -> int:
 	return offset - (settings().day_start_hour or 0) * 60
 
 
-def last_daily_upload(now: dt.datetime | None = None) -> dt.datetime | None:
-	"""The latest past moment of the Daily Upload Time (site time zone), as aware UTC; None when unset.
+def upload_mode() -> str:
+	"""Laptop Data Upload uses either "Upload Times" (the default) or "Upload Every"."""
+	return "Upload Every" if settings().upload_mode == "Upload Every" else "Upload Times"
 
-	Laptops upload everything they saved once they see a moment they have not uploaded for yet
-	(also after being switched off over it).
+
+def upload_interval_seconds() -> int:
+	"""Upload Every (seconds) when that mode is chosen; otherwise 0 (off)."""
+	return int(settings().upload_interval_seconds or 0) if upload_mode() == "Upload Every" else 0
+
+
+def last_upload_request(now: dt.datetime | None = None) -> dt.datetime | None:
+	"""When laptops were last asked to send everything they saved, as aware UTC; None when never.
+
+	That is the latest past moment of the Upload Times (each a time of day, site time zone) or of
+	the last "Upload Now" click. A laptop uploads once for each moment it has not uploaded for yet,
+	also after being switched off over it.
 	"""
 	from frappe.utils import get_time
 
-	value = settings().daily_upload_time
-	if not value:
-		return None
+	config = settings()
 	zone = system_zone()
-	local_now = (now or utcnow()).astimezone(zone)
-	moment = dt.datetime.combine(local_now.date(), get_time(value), zone)
-	if moment > local_now:
-		moment = dt.datetime.combine(local_now.date() - dt.timedelta(days=1), get_time(value), zone)
-	return moment.astimezone(UTC)
+	now = now or utcnow()
+	local_now = now.astimezone(zone)
+	moments = []
+	for row in config.upload_times if upload_mode() == "Upload Times" else []:
+		if not row.upload_time:
+			continue
+		at = get_time(row.upload_time)
+		moment = dt.datetime.combine(local_now.date(), at, zone)
+		if moment > local_now:
+			moment = dt.datetime.combine(local_now.date() - dt.timedelta(days=1), at, zone)
+		moments.append(moment.astimezone(UTC))
+	clicked = from_db(config.upload_now_requested_at)
+	if clicked is not None and clicked <= now:
+		moments.append(clicked)
+	return max(moments) if moments else None
 
 
 def screenshot_rule(employee: str) -> tuple[bool, int]:
