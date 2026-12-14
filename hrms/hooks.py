@@ -123,7 +123,7 @@ after_migrate = [
 # Hides the ERPNext tile from users who only have employee roles (see employee_access.py)
 before_request = [
 	"hrms.overrides.employee_access.hide_erpnext_tile",
-	# Apps screen: ERPNext shown as "Inflixer ERP", "Framework" tile hidden (see branding.py)
+	# Apps screen: ERPNext shown as "Inflixer ERP", "Framework" folder (Studio, Flow) as "Inflixer Tools" (see branding.py)
 	"hrms.branding.rebrand_apps_screen",
 ]
 

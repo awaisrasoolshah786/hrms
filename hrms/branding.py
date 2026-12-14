@@ -14,6 +14,7 @@ import frappe
 APP_NAME = "Inflixer HR"
 # ERPNext is shown under this name, so both apps carry the Inflixer brand.
 ERPNEXT_NAME = "Inflixer ERP"
+TOOLS_NAME = "Inflixer Tools"  # the framework's apps-screen folder (Studio, Flow)
 LOGO = "/assets/hrms/images/inflixer-hr-logo.svg"
 FAVICON = "/assets/hrms/images/inflixer-hr-logo.png"
 
@@ -59,7 +60,7 @@ def set_brand_defaults():
 
 def rebrand_apps_screen():
 	"""before_request hook: on the apps screen and the dock, show ERPNext as "Inflixer ERP" and
-	hide the "Framework" tile (Studio, Flow).
+	the "Framework" tile (the folder holding Studio and Flow) as "Inflixer Tools".
 
 	Those screens read titles and permissions from each app's own hooks module on every request,
 	so changing them there once per process is enough; the apps' files are not changed.
@@ -78,12 +79,8 @@ def rebrand_apps_screen():
 
 	from frappe import hooks as frappe_hooks
 
-	if not getattr(frappe_hooks, "_inflixer_hidden", False):
+	if not getattr(frappe_hooks, "_inflixer_tools", False):
 		for entry in getattr(frappe_hooks, "add_to_apps_screen", None) or []:
 			if entry.get("name") == "frappe":
-				entry["has_permission"] = "hrms.branding.not_on_apps_screen"
-		frappe_hooks._inflixer_hidden = True
-
-
-def not_on_apps_screen() -> bool:
-	return False
+				entry["title"] = TOOLS_NAME
+		frappe_hooks._inflixer_tools = True
