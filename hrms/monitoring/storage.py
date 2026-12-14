@@ -9,6 +9,7 @@ Tokens and Drive answers are never shown to users or logged: callers only see
 StorageUnavailable.
 """
 
+import hashlib
 import json
 
 import requests
@@ -128,19 +129,22 @@ def _quote(value: str) -> str:
 
 
 class GoogleDrive:
-	def __init__(self):
-		config = settings()
-		if not drive_configured():
-			raise StorageUnavailable(_("Google Drive is not set up in Monitoring Settings."))
-		self.root = config.drive_folder_id
+	def __init__(self, config=None):
+		"""`config`: Monitoring Settings being saved (values not stored yet); default the saved ones."""
+		config = config or settings()
 		self.credentials = {
-			"client_id": config.drive_client_id,
-			"client_secret": config.get_password("drive_client_secret"),
-			"refresh_token": config.get_password("drive_refresh_token"),
+			"client_id": (config.drive_client_id or "").strip(),
+			"client_secret": config.get_password("drive_client_secret", raise_exception=False),
+			"refresh_token": config.get_password("drive_refresh_token", raise_exception=False),
 			"grant_type": "refresh_token",
 		}
+		self.root = (config.drive_folder_id or "").strip()
+		if not (self.root and all(self.credentials.values())):
+			raise StorageUnavailable(_("Google Drive is not set up in Monitoring Settings."))
 		self.cache = frappe.cache
-		self.token_key = CACHE_PREFIX + "token:" + config.drive_client_id
+		# per refresh token: a new token (another Google account) must not reuse the old sign-in
+		account = hashlib.sha256(self.credentials["refresh_token"].encode()).hexdigest()[:16]
+		self.token_key = CACHE_PREFIX + "token:" + self.credentials["client_id"] + ":" + account
 
 	def _token(self, renew=False) -> str:
 		token = None if renew else self.cache.get_value(self.token_key)

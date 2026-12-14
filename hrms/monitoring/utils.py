@@ -106,6 +106,25 @@ def day_offset_minutes(day: dt.date) -> int:
 	return offset - (settings().day_start_hour or 0) * 60
 
 
+def last_daily_upload(now: dt.datetime | None = None) -> dt.datetime | None:
+	"""The latest past moment of the Daily Upload Time (site time zone), as aware UTC; None when unset.
+
+	Laptops upload everything they saved once they see a moment they have not uploaded for yet
+	(also after being switched off over it).
+	"""
+	from frappe.utils import get_time
+
+	value = settings().daily_upload_time
+	if not value:
+		return None
+	zone = system_zone()
+	local_now = (now or utcnow()).astimezone(zone)
+	moment = dt.datetime.combine(local_now.date(), get_time(value), zone)
+	if moment > local_now:
+		moment = dt.datetime.combine(local_now.date() - dt.timedelta(days=1), get_time(value), zone)
+	return moment.astimezone(UTC)
+
+
 def screenshot_rule(employee: str) -> tuple[bool, int]:
 	"""(screenshots on, interval seconds) for the employee: their own row, else the defaults."""
 	config = settings()

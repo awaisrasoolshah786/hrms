@@ -121,7 +121,11 @@ after_migrate = [
 ]
 
 # Hides the ERPNext tile from users who only have employee roles (see employee_access.py)
-before_request = ["hrms.overrides.employee_access.hide_erpnext_tile"]
+before_request = [
+	"hrms.overrides.employee_access.hide_erpnext_tile",
+	# Apps screen: ERPNext shown as "Inflixer ERP", "Framework" tile hidden (see branding.py)
+	"hrms.branding.rebrand_apps_screen",
+]
 
 setup_wizard_requires = "assets/hrms/js/setup_wizard.js"
 setup_wizard_stages = "hrms.setup_wizard.get_setup_stages"

@@ -36,6 +36,7 @@ from hrms.monitoring.storage import installer_published, read_installer, save_sc
 from hrms.monitoring.utils import (
 	ONLINE_WINDOW,
 	from_db,
+	last_daily_upload,
 	parse_time,
 	screenshot_rule,
 	settings,
@@ -332,6 +333,8 @@ def heartbeat(app_version: str | None = None, monitoring_state: str | None = Non
 		),
 		"screenshot_interval_seconds": interval,
 		"screenshots_enabled": screenshots_enabled,
+		# The laptop sends its saved data once per Daily Upload Time (see Monitoring Settings).
+		"daily_upload_at": to_iso(last_daily_upload(now)),
 	}
 
 

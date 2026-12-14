@@ -13,6 +13,7 @@
   "general_inputs_section_2",
   "device_token_days",
   "column_break_general_2",
+  "daily_upload_time",
   "screenshots_section",
   "screenshots_enabled",
   "screenshot_limits_section",
@@ -102,6 +103,12 @@
   {
    "fieldname": "column_break_general_2",
    "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "daily_upload_time",
+   "fieldtype": "Time",
+   "label": "Daily Upload Time",
+   "description": "Once a day at this time (server time zone), every laptop sends all the work data it has saved (activity, app usage, screenshots) to HRMS and then deletes it from the laptop. Laptops also send everything on Check In, on Break and before signing out. Empty: no daily upload."
   },
   {
    "fieldname": "screenshots_section",
@@ -330,7 +337,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-05 08:39:58.023577",
+ "modified": "2026-12-14 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Monitoring",
  "name": "Monitoring Settings",
