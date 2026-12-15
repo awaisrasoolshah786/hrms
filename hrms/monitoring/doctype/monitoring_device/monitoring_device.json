@@ -16,6 +16,7 @@
   "first_seen_at",
   "last_seen_at",
   "last_activity_state",
+  "upload_requested_at",
   "token_hash",
   "token_expires_at"
  ],
@@ -106,6 +107,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "upload_requested_at",
+   "fieldtype": "Datetime",
+   "label": "Upload Requested At",
+   "read_only": 1,
+   "description": "HR asked this laptop to send all its saved data (Monitoring Settings > Data Retention > Employee Data Upload)."
+  },
+  {
    "fieldname": "token_hash",
    "fieldtype": "Data",
    "label": "Token Hash",
@@ -126,7 +134,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-04 10:00:00.000000",
+ "modified": "2026-12-15 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Monitoring",
  "name": "Monitoring Device",

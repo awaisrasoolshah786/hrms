@@ -44,6 +44,32 @@ frappe.ui.form.on("Monitoring Settings", {
 		add_row_delete_buttons(frm);
 	},
 
+	drive_upload_times_add(frm) {
+		add_row_delete_buttons(frm, "drive_upload_times");
+	},
+
+	drive_upload_mode(frm) {
+		show_drive_upload_status(frm);
+	},
+
+	drive_upload_interval_seconds(frm) {
+		show_drive_upload_status(frm);
+	},
+
+	// "Upload Now" of Google Drive Upload: every screenshot held on the server moves to Drive now.
+	drive_upload_now(frm) {
+		frappe.confirm(__("Move every screenshot kept on the server to Google Drive now?"), () =>
+			frappe.xcall("hrms.monitoring.api.request_drive_upload_now").then((r) => {
+				frappe.msgprint({
+					title: __("Upload Now"),
+					indicator: "green",
+					message: __("{0} screenshot(s) are being moved to Google Drive now.", [r.waiting]),
+				});
+				show_drive_upload_status(frm);
+			}),
+		);
+	},
+
 	// "Upload Now": every laptop that is on sends all the data it has saved.
 	upload_now(frm) {
 		frappe.confirm(
@@ -65,7 +91,9 @@ frappe.ui.form.on("Monitoring Settings", {
 	refresh(frm) {
 		show_work_day_clock(frm);
 		show_upload_status(frm);
+		show_drive_upload_status(frm);
 		add_row_delete_buttons(frm);
+		add_row_delete_buttons(frm, "drive_upload_times");
 		limit_employee_rules_height(frm);
 		// The password strength bar ("Average", "Strong") sits over the field's label by default;
 		// show it under the input box instead, the full width of the field.
@@ -136,6 +164,8 @@ frappe.ui.form.on("Monitoring Settings", {
 			);
 		}
 		show_slack_employees(frm);
+		show_employee_upload_button(frm);
+		remember_saved_settings(frm);
 
 		frm.add_custom_button(__("Open Employee Monitoring"), () =>
 			frappe.set_route("employee-monitoring"),
@@ -298,14 +328,91 @@ function show_connection_status(frm, refresh = false) {
 }
 
 frappe.ui.form.on("Monitoring Upload Time", {
+	// used by both Upload Times tables (Laptop Data Upload and Google Drive Upload)
 	upload_time(frm) {
 		show_upload_status(frm);
+		show_drive_upload_status(frm);
 	},
 	// Frappe fires "<table>_remove" on the child doctype, not on the parent form.
 	upload_times_remove(frm) {
 		show_upload_status(frm);
 	},
+	drive_upload_times_remove(frm) {
+		show_drive_upload_status(frm);
+	},
 });
+
+// "Google Drive Upload": like Laptop Data Upload, for the second step: screenshots held on the
+// server move to Google Drive at the Upload Times, every "Upload Every" seconds, or on "Upload Now";
+// with nothing set, each one goes straight to Drive.
+function show_drive_upload_status(frm) {
+	add_settings_style();
+	const section = frm.fields_dict.drive_upload_section;
+	if (!section || !section.head) return;
+	let $badge = section.head.find(".em-drive-upload-badge");
+	if (!$badge.length) {
+		$badge = $(`<span class="indicator-pill em-conn-badge em-drive-upload-badge"></span>`).appendTo(section.head);
+	}
+	const $body = $(section.wrapper).find(".section-body").first();
+	let $message = $body.children(".em-conn-message");
+	if (!$message.length) $message = $(`<div class="em-conn-message small text-muted"></div>`);
+	$message.prependTo($body);
+
+	const mode = frm.doc.drive_upload_mode === "Upload Every" ? "Upload Every" : "Upload Times";
+	let $modes = $body.children(".em-upload-modes");
+	if (!$modes.length) {
+		$modes = $(`<div class="em-upload-modes"><div class="em-upload-pill" role="tablist"></div></div>`);
+		const $pill = $modes.children(".em-upload-pill");
+		UPLOAD_MODES.forEach(({ value, label }) => {
+			$(`<button type="button" class="btn btn-sm em-upload-mode" role="tab"></button>`)
+				.attr("data-mode", value)
+				.text(label)
+				.on("click", () => {
+					if (frm.doc.drive_upload_mode !== value) frm.set_value("drive_upload_mode", value);
+				})
+				.appendTo($pill);
+		});
+	}
+	$modes.insertAfter($message);
+	$modes.find(".em-upload-mode").each(function () {
+		const active = $(this).attr("data-mode") === mode;
+		$(this).toggleClass("active", active).attr("aria-selected", active ? "true" : "false");
+	});
+
+	const button = frm.fields_dict.drive_upload_now;
+	if (button && button.wrapper) {
+		$(button.wrapper)
+			.appendTo($body)
+			.css({ "flex-basis": "100%", width: "100%", "padding-left": "var(--padding-md, 15px)", "padding-right": "var(--padding-md, 15px)" });
+	}
+
+	const seconds = mode === "Upload Every" ? cint(frm.doc.drive_upload_interval_seconds) : 0;
+	const times = (mode === "Upload Times" ? frm.doc.drive_upload_times || [] : [])
+		.map((row) => row.upload_time)
+		.filter(Boolean)
+		.sort()
+		.map((t) => moment(t, "HH:mm:ss").format("hh:mm A"));
+	const scheduled = seconds > 0 || times.length > 0;
+	const when = seconds > 0 ? __("every {0}", [format_every(seconds)]) : __("every day at {0}", [times.join(", ")]);
+	const badge = CONNECTION_BADGES[scheduled ? "ok" : "not_set"];
+	$badge.attr("class", `indicator-pill em-conn-badge em-drive-upload-badge ${badge.color}`).text(badge.label);
+	$message.text(
+		scheduled
+			? __("Screenshots wait on the server and move to Google Drive {0}.", [when])
+			: __("Nothing set: each screenshot goes straight to Google Drive as it arrives."),
+	);
+	// how many wait on the server now, and the last move (from the server)
+	frappe.xcall("hrms.monitoring.api.drive_upload_status").then((r) => {
+		if (!r) return;
+		const extra = !r.drive_configured
+			? __("Google Drive is not set up yet: screenshots stay on the server until it is.")
+			: __("Waiting on the server: {0} screenshot(s). Last moved: {1}.", [
+					r.waiting,
+					r.last_at ? frappe.datetime.prettyDate(r.last_at) : __("never"),
+				]);
+		$message.text(`${$message.text().split(" · ")[0]} · ${extra}`);
+	});
+}
 
 // Slack Reports: two buttons choosing whose reports are sent: "All Employees" (every active
 // employee, new ones included) or "Selected Employees" (only the ones picked in the box under it).
@@ -359,9 +466,156 @@ function show_slack_employees(frm) {
 	);
 }
 
+// Data Retention: its own "Save" for the two "Keep ... For (days)" values (Administrator password,
+// the rest of the form is not saved), then "Employee Data Upload", which opens a card with a row per
+// active employee: ID, name, when HRMS last received their data, and an "Upload Now" button that
+// asks only that employee's laptop to send all its saved data at once. An offline laptop gives an
+// error instead (nothing is queued).
+function show_employee_upload_button(frm) {
+	const section = frm.fields_dict.retention_section;
+	if (!section || !section.wrapper) return;
+	add_settings_style();
+	const $body = $(section.wrapper).find(".section-body").first();
+	if ($body.children(".em-retention-save").length) return;
+
+	const $save = $(`<div class="em-retention-save">
+		<button type="button" class="btn btn-primary btn-sm">${__("Save")}</button>
+		<span class="small text-muted">${__("Saves only the two values above.")}</span></div>`).appendTo($body);
+	$save.find("button").on("click", () => save_retention(frm));
+
+	// "Employee Data Upload": its own collapsible section at the end (like "Desktop App Update");
+	// the employee list loads each time the section is opened.
+	const upload = frm.fields_dict.employee_upload_html;
+	const upload_section = frm.fields_dict.employee_upload_section;
+	if (!upload || !upload.$wrapper || !upload_section) return;
+	const $row = $(`<div class="em-employee-upload">
+		<div class="small text-muted">${__(
+			"Bring one employee's saved data (reports and screenshots) to HRMS now, without waiting for an Upload Time.",
+		)}</div>
+		<div class="em-emp-card"></div></div>`);
+	upload.$wrapper.empty().append($row);
+	const $card = $row.find(".em-emp-card");
+	const load_if_open = () =>
+		setTimeout(() => {
+			if (!upload_section.is_collapsed || !upload_section.is_collapsed()) load_employee_rows($card);
+		});
+	$(upload_section.head).on("click", load_if_open);
+	load_if_open();
+	$card.on("click", ".em-emp-refresh", () => load_employee_rows($card));
+	$card.on("click", ".em-emp-upload", function () {
+		const $button = $(this);
+		const employee = $button.attr("data-employee");
+		const name = $button.attr("data-name");
+		$button.prop("disabled", true).text(__("Asking..."));
+		frappe
+			.xcall("hrms.monitoring.api.request_employee_upload", { employee })
+			.then(() => {
+				$button.text(__("Requested"));
+				frappe.show_alert(
+					{
+						message: __("{0}'s laptop is sending its data now. It shows here within about a minute; press Refresh.", [name]),
+						indicator: "green",
+					},
+					8,
+				);
+			})
+			.catch(() => $button.prop("disabled", false).text(__("Upload Now")));
+	});
+}
+
+function save_retention(frm) {
+	const keep_detail_days = cint(frm.doc.keep_detail_days);
+	const keep_summary_days = cint(frm.doc.keep_summary_days);
+	ask_admin_password({
+		title: __("Save Data Retention"),
+		primary_label: __("Save"),
+		method: "hrms.monitoring.api.save_retention",
+		args: { keep_detail_days, keep_summary_days },
+		on_success: () => {
+			if (frm.__em_saved_copy) {
+				frm.__em_saved_copy.keep_detail_days = keep_detail_days;
+				frm.__em_saved_copy.keep_summary_days = keep_summary_days;
+			}
+			// Saved on the server. If nothing else in the form was changed, it is no longer "Not Saved";
+			// other unsaved changes stay for the form's own Save.
+			if (frm.is_dirty() && !other_unsaved_changes(frm)) {
+				frm.doc.__unsaved = 0;
+				frm.refresh_header();
+			}
+			frappe.show_alert({ message: __("Data Retention saved."), indicator: "green" }, 5);
+		},
+	});
+}
+
+// A copy of the saved form, to tell whether anything besides the retention values was changed.
+function settings_snapshot(doc) {
+	const copy = {};
+	Object.keys(doc).forEach((key) => {
+		if (key.startsWith("__") || ["modified", "keep_detail_days", "keep_summary_days"].includes(key)) return;
+		const value = doc[key];
+		copy[key] = Array.isArray(value)
+			? value.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("__") && k !== "modified")))
+			: value;
+	});
+	return copy;
+}
+
+function remember_saved_settings(frm) {
+	if (!frm.is_dirty()) frm.__em_saved_copy = { ...settings_snapshot(frm.doc), keep_detail_days: frm.doc.keep_detail_days, keep_summary_days: frm.doc.keep_summary_days };
+}
+
+function other_unsaved_changes(frm) {
+	if (!frm.__em_saved_copy) return true;
+	const { keep_detail_days, keep_summary_days, ...saved } = frm.__em_saved_copy;
+	return JSON.stringify(settings_snapshot(frm.doc)) !== JSON.stringify(saved);
+}
+
+function load_employee_rows($card) {
+	$card.html(`<div class="text-muted small em-emp-empty">${__("Loading...")}</div>`);
+	frappe.xcall("hrms.monitoring.api.employee_upload_list").then((rows) => {
+		const esc = (value) => frappe.utils.escape_html(value || "");
+		const received = (value) =>
+			value
+				? `${esc(frappe.datetime.str_to_user(value))}<div class="text-muted small">${esc(frappe.datetime.prettyDate(value))}</div>`
+				: `<span class="text-muted">${__("Nothing received yet")}</span>`;
+		const status = (row) =>
+			!row.has_laptop
+				? `<span class="indicator-pill gray">${__("No Laptop")}</span>`
+				: row.online
+					? `<span class="indicator-pill green">${__("Online")}</span>`
+					: `<span class="indicator-pill red">${__("Offline")}</span>`;
+		const body = (rows || [])
+			.map(
+				(row, index) => `<tr>
+					<td class="text-muted">${index + 1}</td>
+					<td>${esc(row.employee)}</td>
+					<td class="bold">${esc(row.employee_name)}</td>
+					<td>${received(row.last_data_at)}</td>
+					<td>${status(row)}</td>
+					<td class="text-right">
+						<button type="button" class="btn btn-primary btn-xs em-emp-upload" data-employee="${esc(row.employee)}"
+							data-name="${esc(row.employee_name)}" ${row.has_laptop ? "" : "disabled"}>${__("Upload Now")}</button>
+					</td></tr>`,
+			)
+			.join("");
+		$card.html(`
+			<div class="em-emp-card-head">
+				<span class="bold">${__("Employees")} (${(rows || []).length})</span>
+				<button type="button" class="btn btn-default btn-xs em-emp-refresh">${__("Refresh")}</button>
+			</div>
+			<div class="em-emp-table-wrap"><table class="table table-sm em-emp-table">
+				<thead><tr>
+					<th>#</th><th>${__("Employee ID")}</th><th>${__("Name")}</th>
+					<th>${__("Last Data Received")}</th><th>${__("Laptop")}</th><th></th>
+				</tr></thead>
+				<tbody>${body || `<tr><td colspan="6" class="text-muted text-center">${__("No active employees.")}</td></tr>`}</tbody>
+			</table></div>`);
+	});
+}
+
 // Upload Times table: a remove (bin) button next to each row's edit pencil.
-function add_row_delete_buttons(frm) {
-	const grid = frm.fields_dict.upload_times && frm.fields_dict.upload_times.grid;
+function add_row_delete_buttons(frm, fieldname = "upload_times") {
+	const grid = frm.fields_dict[fieldname] && frm.fields_dict[fieldname].grid;
 	if (!grid) return;
 	add_settings_style();
 	if (!grid.__em_delete_wrapped) {
@@ -398,13 +652,14 @@ function draw_row_delete_buttons(frm, grid) {
 			e.stopPropagation();
 			row.remove();
 			show_upload_status(frm);
+			show_drive_upload_status(frm);
 		});
 		$pencil.after($button);
 	});
 }
 
 // "Laptop Data Upload": a badge beside the heading like Google Drive / Slack (green when the
-// chosen mode is set up, gray when laptops only send on Check In, Break and sign-out), a line
+// chosen mode is set up, gray when laptops only send on Check In and sign-out), a line
 // saying when laptops send, two buttons choosing the mode ("Upload Every (Seconds)" or "Upload
 // Times": only the chosen one is used and shown), and "Upload Now" across the end of the section.
 const UPLOAD_MODES = [
@@ -463,7 +718,7 @@ function show_upload_status(frm) {
 	const parts = [];
 	if (seconds > 0) parts.push(__("every {0} while the employee is working", [format_every(seconds)]));
 	if (times.length) parts.push(__("every day at {0}", [times.join(", ")]));
-	parts.push(__("on Check In, Break and sign-out"));
+	parts.push(__("on Check In and sign-out"));
 	const badge = CONNECTION_BADGES[seconds > 0 || times.length ? "ok" : "not_set"];
 	$badge.attr("class", `indicator-pill em-conn-badge em-upload-badge ${badge.color}`).text(badge.label);
 	$message.text(__("Laptops send their data: {0}.", [parts.join("; ")]));
@@ -500,9 +755,24 @@ function add_settings_style() {
 			box-shadow: none !important; padding: 6px 14px; border-radius: var(--border-radius, 6px); }
 		.em-upload-mode:hover { color: var(--text-color); }
 		/* Upload Every: input and its help text use the full width of the section */
-		.frappe-control[data-fieldname="upload_interval_seconds"] { max-width: 100% !important; width: 100%; }
+		.frappe-control[data-fieldname="upload_interval_seconds"],
+		.frappe-control[data-fieldname="drive_upload_interval_seconds"] { max-width: 100% !important; width: 100%; }
 		.em-upload-mode.active { background: var(--fg-color, #fff); color: var(--text-color);
 			font-weight: 600; box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.1)) !important; }
+		.em-retention-save, .em-employee-upload { flex: 0 0 100% !important; width: 100%;
+			padding: 4px var(--padding-md, 15px) 12px; }
+		.em-retention-save { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+		.em-employee-upload { padding: 0; }
+		.em-emp-card { margin-top: 12px; margin-bottom: 24px; border: 1px solid var(--border-color);
+			border-radius: var(--border-radius-md, 8px); background: var(--card-bg, #fff); overflow: hidden; }
+		.em-emp-card-head { display: flex; align-items: center; justify-content: space-between;
+			padding: 10px 14px; border-bottom: 1px solid var(--border-color); background: var(--subtle-fg, #f8f8f8); }
+		.em-emp-table-wrap { max-height: 420px; overflow: auto; }
+		.em-emp-table { margin: 0; }
+		.em-emp-table th { position: sticky; top: 0; background: var(--card-bg, #fff); z-index: 1;
+			font-weight: 500; color: var(--text-muted); white-space: nowrap; }
+		.em-emp-table td, .em-emp-table th { padding: 10px 14px !important; vertical-align: middle !important; }
+		.em-emp-empty { padding: 16px 14px; }
 		.em-slack-employees { flex: 0 0 100% !important; width: 100%; margin: 4px 0 12px;
 			padding: 0 var(--padding-md, 15px); }
 		.em-slack-employees-label { font-size: var(--text-sm, 13px); color: var(--text-color); margin-bottom: 8px; }
@@ -513,7 +783,8 @@ function add_settings_style() {
 		.em-row-delete { cursor: pointer; line-height: unset; display: flex; align-items: center; }
 		.em-row-delete a { display: flex; }
 		.em-row-delete:hover .icon { stroke: var(--red-500, #e03636); }
-		.frappe-control[data-fieldname="upload_times"] .grid-heading-row .col:last-child {
+		.frappe-control[data-fieldname="upload_times"] .grid-heading-row .col:last-child,
+		.frappe-control[data-fieldname="drive_upload_times"] .grid-heading-row .col:last-child {
 			max-width: 64px !important; flex: 0 0 64px !important; }
 	</style>`).appendTo(document.head);
 }

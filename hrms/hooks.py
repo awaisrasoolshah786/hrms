@@ -291,6 +291,10 @@ doc_events = {
 # ---------------
 
 scheduler_events = {
+	"cron": {
+		# Monitoring Settings > Google Drive Upload: moves held screenshots to Drive when due
+		"* * * * *": ["hrms.monitoring.storage.run_drive_schedule"],
+	},
 	"all": [
 		"hrms.hr.doctype.interview.interview.send_interview_reminder",
 		"hrms.monitoring.slack.send_scheduled_reports",

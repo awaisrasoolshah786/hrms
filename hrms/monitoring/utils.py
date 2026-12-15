@@ -45,6 +45,11 @@ def from_db(value) -> dt.datetime | None:
 		return None
 	if isinstance(value, str):
 		value = dt.datetime.fromisoformat(value)
+	if isinstance(value, dt.date) and not isinstance(value, dt.datetime):
+		value = dt.datetime.combine(value, dt.time())
+	# An empty Datetime of a Single doctype can come back as 0001-01-01: that is "never set".
+	if value.year < 1900:
+		return None
 	if value.tzinfo is None:
 		value = value.replace(tzinfo=system_zone())
 	return value.astimezone(UTC)
@@ -142,6 +147,49 @@ def last_upload_request(now: dt.datetime | None = None) -> dt.datetime | None:
 	if clicked is not None and clicked <= now:
 		moments.append(clicked)
 	return max(moments) if moments else None
+
+
+def drive_schedule_set() -> bool:
+	"""Whether Monitoring Settings > Google Drive Upload holds screenshots on the server for a
+	schedule (else each screenshot goes straight to Drive)."""
+	config = settings()
+	if config.drive_upload_mode == "Upload Every":
+		return bool(config.drive_upload_interval_seconds)
+	return any(row.upload_time for row in config.drive_upload_times)
+
+
+def drive_upload_due(now: dt.datetime | None = None) -> dt.datetime | None:
+	"""The moment up to which screenshots held on the server should be moved to Drive now (aware
+	UTC), or None when nothing is due: an Upload Time or "Upload Now" passed since the last move,
+	or "Upload Every" seconds went by since it."""
+	from frappe.utils import get_time
+
+	config = settings()
+	now = now or utcnow()
+	last = from_db(config.drive_upload_last_at)
+	moments = []
+	clicked = from_db(config.drive_upload_now_requested_at)
+	if clicked is not None and clicked <= now:
+		moments.append(clicked)
+	if config.drive_upload_mode == "Upload Every":
+		seconds = int(config.drive_upload_interval_seconds or 0)
+		if seconds and (last is None or now - last >= dt.timedelta(seconds=seconds)):
+			moments.append(now)
+	else:
+		zone = system_zone()
+		local_now = now.astimezone(zone)
+		for row in config.drive_upload_times:
+			if not row.upload_time:
+				continue
+			at = get_time(row.upload_time)
+			moment = dt.datetime.combine(local_now.date(), at, zone)
+			if moment > local_now:
+				moment = dt.datetime.combine(local_now.date() - dt.timedelta(days=1), at, zone)
+			moments.append(moment.astimezone(UTC))
+	due = max(moments) if moments else None
+	if due is None or (last is not None and due <= last):
+		return None
+	return due
 
 
 def screenshot_rule(employee: str) -> tuple[bool, int]:

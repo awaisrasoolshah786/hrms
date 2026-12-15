@@ -258,6 +258,26 @@ def confirm_settings_save(password: str) -> bool:
 	return True
 
 
+@frappe.whitelist(methods=["POST"])
+def save_retention(keep_detail_days, keep_summary_days, password: str) -> dict:
+	"""Data Retention's own Save button: saves only the two "Keep ... For (days)" values, after the
+	Administrator password, without saving the rest of the form."""
+	require_hr()
+	frappe.has_permission("Monitoring Settings", "write", throw=True)
+	_check_admin_password(password)
+	detail, summary = cint(keep_detail_days), cint(keep_summary_days)
+	if detail < 35:
+		# A month must end and be summarised before its first day's details are deleted.
+		frappe.throw(_("Keep Detailed Data For must be at least 35 days."))
+	if summary < 31:
+		frappe.throw(_("Keep Monthly Summaries For must be at least 31 days."))
+	# no new "modified": a form open with other unsaved changes can still be saved after this
+	for field, value in (("keep_detail_days", detail), ("keep_summary_days", summary)):
+		frappe.db.set_single_value("Monitoring Settings", field, value, update_modified=False)
+	frappe.clear_document_cache("Monitoring Settings", "Monitoring Settings")
+	return {"keep_detail_days": detail, "keep_summary_days": summary}
+
+
 def _screenshot_rule_info(employee: str) -> dict:
 	"""This employee's screenshot setting: their own row in Monitoring Settings > Per Employee,
 	else the defaults."""
@@ -419,6 +439,139 @@ def request_upload_now() -> dict:
 		"Monitoring Device", {"is_active": 1, "last_seen_at": [">", to_db(now - ONLINE_WINDOW)]}
 	)
 	return {"online": online}
+
+
+def _last_data_received(employees: list[str]) -> dict:
+	"""When HRMS last received work data (a screenshot or activity) from each employee's laptop."""
+	if not employees:
+		return {}
+	latest = {}
+	for table in ("tabMonitoring Screenshot", "tabMonitoring Activity"):
+		rows = frappe.db.sql(
+			f"select employee, max(creation) from `{table}` where employee in %(employees)s group by employee",
+			{"employees": employees},
+		)
+		for employee, last in rows:
+			if last and (employee not in latest or last > latest[employee]):
+				latest[employee] = last
+	# creation is in the site's time zone already, as the browser shows it
+	return {employee: str(last) for employee, last in latest.items()}
+
+
+@frappe.whitelist()
+def employee_upload_list() -> list[dict]:
+	"""Monitoring Settings > Data Retention > Employee Data Upload: one card per active employee,
+	with their laptop's state, so HR can ask one employee's laptop to send its data now."""
+	from hrms.monitoring.utils import ONLINE_WINDOW
+
+	require_hr()
+	now = utcnow()
+	employees = frappe.get_all(
+		"Employee",
+		filters={"status": "Active"},
+		fields=["name", "employee_name", "image", "department", "designation"],
+		order_by="employee_name asc",
+	)
+	names = [e.name for e in employees]
+	devices = {}
+	for device in frappe.get_all(
+		"Monitoring Device",
+		filters={"employee": ["in", names or [""]], "is_active": 1},
+		fields=["employee", "machine_name", "app_version", "last_seen_at", "last_activity_state", "upload_requested_at"],
+		order_by="last_seen_at desc",
+	):
+		devices.setdefault(device.employee, device)  # the laptop seen most recently
+	received = _last_data_received(names)
+	cards = []
+	for e in employees:
+		device = devices.get(e.name)
+		seen = from_db(device.last_seen_at) if device else None
+		requested = from_db(device.upload_requested_at) if device else None
+		cards.append(
+			{
+				"employee": e.name,
+				"employee_name": e.employee_name,
+				"image": e.image,
+				"department": e.department,
+				"designation": e.designation,
+				"has_laptop": device is not None,
+				"machine_name": device.machine_name if device else None,
+				"app_version": device.app_version if device else None,
+				"online": seen is not None and now - seen <= ONLINE_WINDOW,
+				"state": device.last_activity_state if device else None,
+				"last_seen_at": _for_user(seen) if seen else None,
+				"upload_requested_at": _for_user(requested) if requested else None,
+				"last_data_at": received.get(e.name),
+			}
+		)
+	return cards
+
+
+@frappe.whitelist(methods=["POST"])
+def request_employee_upload(employee: str) -> dict:
+	"""The button on an employee's card: that employee's laptop sends all the data it saved, at
+	once (on its next heartbeat, within about 30 seconds); a laptop that is off sends it when it is
+	next switched on. Other employees' laptops are not asked."""
+	from hrms.monitoring.utils import ONLINE_WINDOW
+
+	require_hr()
+	frappe.has_permission("Monitoring Settings", "write", throw=True)
+	_employee(employee)
+	devices = frappe.get_all(
+		"Monitoring Device", filters={"employee": employee, "is_active": 1}, fields=["name", "last_seen_at"]
+	)
+	if not devices:
+		frappe.throw(
+			_("This employee has not signed in to the desktop app on any laptop."), title=_("No Laptop")
+		)
+	now = utcnow()
+	online = [d for d in devices if (seen := from_db(d.last_seen_at)) is not None and now - seen <= ONLINE_WINDOW]
+	if not online:
+		# Not queued: HR asked for the data now, and an offline laptop cannot send it now.
+		last = max((from_db(d.last_seen_at) for d in devices if d.last_seen_at), default=None)
+		frappe.throw(
+			_(
+				"This employee's laptop is offline (switched off, or no internet), so its data cannot be sent now. Last online: {0}. Try again when the laptop is online."
+			).format(frappe.format(to_db(last), "Datetime") if last else _("never")),
+			title=_("Laptop Offline"),
+		)
+	for device in online:
+		frappe.db.set_value(
+			"Monitoring Device", device.name, "upload_requested_at", to_db(now), update_modified=False
+		)
+	return {"laptops": len(online), "requested_at": _for_user(now)}
+
+
+@frappe.whitelist(methods=["POST"])
+def request_drive_upload_now() -> dict:
+	"""Google Drive Upload > "Upload Now": every screenshot the server holds moves to Drive now
+	(in the background)."""
+	from hrms.monitoring.storage import drive_configured, run_drive_schedule, screenshots_on_server
+
+	require_hr()
+	frappe.has_permission("Monitoring Settings", "write", throw=True)
+	if not drive_configured():
+		frappe.throw(_("Set up Google Drive first (Monitoring Settings > Google Drive)."), title=_("Google Drive Not Set Up"))
+	waiting = screenshots_on_server()
+	# not a settings change: no new "modified", so a form open elsewhere still saves
+	frappe.db.set_single_value("Monitoring Settings", "drive_upload_now_requested_at", to_db(utcnow()), update_modified=False)
+	frappe.clear_document_cache("Monitoring Settings", "Monitoring Settings")
+	run_drive_schedule()
+	return {"waiting": waiting}
+
+
+@frappe.whitelist()
+def drive_upload_status() -> dict:
+	"""For the Google Drive Upload section: screenshots waiting on the server, and the last move."""
+	from hrms.monitoring.storage import drive_configured, screenshots_on_server
+
+	require_hr()
+	last = from_db(frappe.db.get_single_value("Monitoring Settings", "drive_upload_last_at"))
+	return {
+		"drive_configured": drive_configured(),
+		"waiting": screenshots_on_server(),
+		"last_at": _for_user(last) if last else None,
+	}
 
 
 # --- desktop app download, for every employee -------------------------------------------------

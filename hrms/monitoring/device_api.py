@@ -50,7 +50,19 @@ TOKEN_PREFIX = "dvk_"
 STATES = ("active", "idle", "break")
 MAX_BATCH = 500
 UPLOAD_TTL_SECONDS = 600
-DEVICE_FIELDS = ["name", "employee", "user", "machine_name", "is_active", "token_expires_at", "last_seen_at"]
+# Laptops spread an upload asked of all of them over this many seconds.
+REQUEST_SPREAD_SECONDS = 60
+
+DEVICE_FIELDS = [
+	"name",
+	"employee",
+	"user",
+	"machine_name",
+	"is_active",
+	"token_expires_at",
+	"last_seen_at",
+	"upload_requested_at",
+]
 
 
 # --- helpers -------------------------------------------------------------------------------
@@ -323,6 +335,13 @@ def heartbeat(app_version: str | None = None, monitoring_state: str | None = Non
 	from hrms.monitoring.attendance import current_attendance
 
 	screenshots_enabled, interval = screenshot_rule(device.employee)
+	# The latest upload moment: for every laptop (Upload Times, "Upload Now"), spread over a minute
+	# so they do not all arrive at once; or for this employee only (HR's per-employee button),
+	# sent at once.
+	requested, spread = last_upload_request(now), REQUEST_SPREAD_SECONDS
+	own = from_db(device.upload_requested_at)
+	if own is not None and own <= now and (requested is None or own > requested):
+		requested, spread = own, 0
 	return {
 		# Check In / Check Out from anywhere (website, HR, this app): the app follows it.
 		**current_attendance(device.employee),
@@ -336,7 +355,8 @@ def heartbeat(app_version: str | None = None, monitoring_state: str | None = Non
 		"screenshots_enabled": screenshots_enabled,
 		# When the laptop sends the data it saved (Monitoring Settings > Laptop Data Upload):
 		# once for each Upload Time / "Upload Now" moment, and every N seconds while working.
-		"upload_requested_at": to_iso(last_upload_request(now)),
+		"upload_requested_at": to_iso(requested),
+		"upload_request_spread_seconds": spread,
 		"upload_interval_seconds": upload_interval_seconds(),
 	}
 
@@ -840,7 +860,7 @@ def send_installer():
 	frappe.local.response.update(
 		{
 			"type": "download",
-			"filename": config.desktop_installer_name or f"Team-Workspace-Setup-{config.desktop_app_version}.exe",
+			"filename": config.desktop_installer_name or f"Inflixer-Tracker-Setup-{config.desktop_app_version}.exe",
 			"filecontent": read_installer(),
 			"content_type": "application/octet-stream",
 		}

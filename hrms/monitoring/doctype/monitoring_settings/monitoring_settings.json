@@ -27,6 +27,13 @@
   "upload_times",
   "upload_now",
   "upload_now_requested_at",
+  "drive_upload_section",
+  "drive_upload_mode",
+  "drive_upload_interval_seconds",
+  "drive_upload_times",
+  "drive_upload_now",
+  "drive_upload_now_requested_at",
+  "drive_upload_last_at",
   "drive_section",
   "drive_help",
   "drive_client_id",
@@ -59,7 +66,9 @@
   "desktop_installer_sha256",
   "desktop_installer_name",
   "desktop_installer_drive_id",
-  "desktop_download_link"
+  "desktop_download_link",
+  "employee_upload_section",
+  "employee_upload_html"
  ],
  "fields": [
   {
@@ -160,14 +169,14 @@
    "fieldtype": "Section Break",
    "label": "Laptop Data Upload",
    "collapsible": 1,
-   "description": "Laptops keep the work data they record (activity, app usage, screenshots) and send it to HRMS only at the moments set here. Each item is deleted from the laptop once HRMS has it. A laptop also always sends everything on Check In, on Break and before signing out. HRMS never calls the laptops: a laptop that is switched off sends its data when it is next on."
+   "description": "Laptops keep the work data they record (activity, app usage, screenshots) and send it to HRMS only at the moments set here. Each item is deleted from the laptop once HRMS has it. A laptop also always sends everything on Check In and before signing out (a Break sends nothing). HRMS never calls the laptops: a laptop that is switched off sends its data when it is next on."
   },
   {
    "fieldname": "upload_mode",
    "fieldtype": "Select",
    "label": "Upload Mode",
    "options": "Upload Times\nUpload Every",
-   "default": "Upload Times",
+   "default": "Upload Every",
    "hidden": 1,
    "description": "Which of the two is used: the buttons above the fields choose it."
   },
@@ -175,7 +184,7 @@
    "fieldname": "upload_interval_seconds",
    "fieldtype": "Int",
    "label": "Upload Every (seconds)",
-   "default": "0",
+   "default": "60",
    "non_negative": 1,
    "description": "While the employee is checked in and active (not idle and not on a break), the laptop sends its new data this often. For example 300 = every 5 minutes, 3600 = every hour. 0: off. Smallest: 30.",
    "depends_on": "eval:doc.upload_mode==\"Upload Every\""
@@ -198,6 +207,61 @@
    "fieldname": "upload_now_requested_at",
    "fieldtype": "Datetime",
    "label": "Upload Now Requested At",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "drive_upload_section",
+   "fieldtype": "Section Break",
+   "label": "Google Drive Upload",
+   "collapsible": 1,
+   "description": "Screenshots that reach HRMS from the laptops are kept on the server and moved to Google Drive only at the moments set here (each one is deleted from the server once it is in Drive). When nothing is set here, each screenshot goes straight to Google Drive as it arrives."
+  },
+  {
+   "fieldname": "drive_upload_mode",
+   "fieldtype": "Select",
+   "label": "Drive Upload Mode",
+   "options": "Upload Times\nUpload Every",
+   "default": "Upload Every",
+   "hidden": 1,
+   "description": "Which of the two is used: the buttons above the fields choose it."
+  },
+  {
+   "fieldname": "drive_upload_interval_seconds",
+   "fieldtype": "Int",
+   "label": "Upload Every (seconds)",
+   "default": "60",
+   "non_negative": 1,
+   "depends_on": "eval:doc.drive_upload_mode==\"Upload Every\"",
+   "description": "The server moves the screenshots it holds to Google Drive this often. For example 600 = every 10 minutes, 3600 = every hour. 0: off (straight to Drive). Smallest: 60."
+  },
+  {
+   "fieldname": "drive_upload_times",
+   "fieldtype": "Table",
+   "label": "Upload Times",
+   "options": "Monitoring Upload Time",
+   "depends_on": "eval:doc.drive_upload_mode!=\"Upload Every\"",
+   "description": "Every day at each of these times (server time zone), all screenshots the server received before then are moved to Google Drive. Add as many times as you need."
+  },
+  {
+   "fieldname": "drive_upload_now",
+   "fieldtype": "Button",
+   "label": "Upload Now",
+   "description": "Moves every screenshot the server holds to Google Drive now."
+  },
+  {
+   "fieldname": "drive_upload_now_requested_at",
+   "fieldtype": "Datetime",
+   "label": "Drive Upload Now Requested At",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "drive_upload_last_at",
+   "fieldtype": "Datetime",
+   "label": "Last Moved to Drive At",
    "hidden": 1,
    "read_only": 1,
    "no_copy": 1
@@ -355,7 +419,7 @@
    "fieldname": "desktop_installer",
    "fieldtype": "Attach",
    "label": "Installer (.exe)",
-   "description": "Upload a new Team Workspace installer: it is saved in Google Drive (when set up), employees download it from /desktop-app, and every laptop updates itself to it."
+   "description": "Upload a new Inflixer Tracker installer: it is saved in Google Drive (when set up), employees download it from /desktop-app, and every laptop updates itself to it."
   },
   {
    "fieldname": "desktop_app_version",
@@ -397,11 +461,22 @@
    "fieldtype": "HTML",
    "label": "Download Link",
    "options": ""
+  },
+  {
+   "fieldname": "employee_upload_section",
+   "fieldtype": "Section Break",
+   "label": "Employee Data Upload",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "employee_upload_html",
+   "fieldtype": "HTML",
+   "label": "Employees"
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-14 17:00:00.000000",
+ "modified": "2026-12-15 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Monitoring",
  "name": "Monitoring Settings",

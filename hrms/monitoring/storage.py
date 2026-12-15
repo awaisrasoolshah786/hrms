@@ -20,7 +20,7 @@ from frappe.utils import getdate
 from frappe.utils.file_manager import save_file
 
 from hrms.monitoring.errors import StorageUnavailable
-from hrms.monitoring.utils import settings
+from hrms.monitoring.utils import drive_schedule_set, drive_upload_due, settings, to_db, utcnow
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 FILES_URL = "https://www.googleapis.com/drive/v3/files"
@@ -312,9 +312,9 @@ def save_screenshot(shot, content: bytes) -> dict:
 	"""Stores the image; returns the fields to set on the Monitoring Screenshot.
 
 	With Drive set up the image goes straight from the request to Drive and never touches the
-	server's disk. Without it, it is kept as a private HRMS file until
-	move_local_screenshots_to_drive moves it."""
-	if drive_configured():
+	server's disk, unless Monitoring Settings > Google Drive Upload sets times for that: then, as
+	without Drive, it is kept as a private HRMS file until move_local_screenshots_to_drive moves it."""
+	if drive_configured() and not drive_schedule_set():
 		return {"drive_file_id": _upload_screenshot(GoogleDrive(), shot, content)}
 
 	file = save_file(
@@ -326,15 +326,24 @@ def save_screenshot(shot, content: bytes) -> dict:
 MOVE_BATCH = 500
 
 
-def move_local_screenshots_to_drive():
-	"""Moves screenshots kept on the server (from before Drive was set up) to Drive, then deletes
-	the server copy. Runs hourly and right after Drive is set up; stops at the first Drive error
-	and carries on next time, so no image is ever deleted before it is in Drive."""
+def move_local_screenshots_to_drive(cutoff=None):
+	"""Moves screenshots kept on the server to Drive, then deletes the server copy; with `cutoff`
+	(naive, system time zone), only those the server received before it. Stops at the first Drive
+	error and carries on next time, so no image is ever deleted before it is in Drive.
+
+	Without a cutoff (hourly, and right after Drive is set up) it moves the ones kept from before
+	Drive was set up, and does nothing while a Google Drive Upload schedule holds them for later;
+	run_drive_schedule passes the schedule's cutoff."""
 	if not drive_configured():
 		return
+	if cutoff is None and drive_schedule_set():
+		return
+	filters = [["file_url", "is", "set"], ["drive_file_id", "is", "not set"]]
+	if cutoff is not None:
+		filters.append(["creation", "<=", cutoff])
 	rows = frappe.get_all(
 		"Monitoring Screenshot",
-		filters=[["file_url", "is", "set"], ["drive_file_id", "is", "not set"]],
+		filters=filters,
 		fields=["name", "employee", "captured_at", "file_url"],
 		order_by="captured_at asc",
 		limit=MOVE_BATCH,
@@ -376,7 +385,39 @@ def move_local_screenshots_to_drive():
 	if moved:
 		frappe.logger("monitoring").info(f"Moved {moved} screenshots from the server to Google Drive.")
 	if moved == MOVE_BATCH:
-		frappe.enqueue(move_local_screenshots_to_drive, queue="long", job_id="monitoring-move-screenshots", deduplicate=True)
+		frappe.enqueue(
+			move_local_screenshots_to_drive,
+			queue="long",
+			job_id="monitoring-move-screenshots",
+			deduplicate=True,
+			cutoff=cutoff,
+		)
+
+
+def run_drive_schedule():
+	"""Scheduler, every minute: when an Upload Time, "Upload Every" interval or "Upload Now" of
+	Monitoring Settings > Google Drive Upload is due, moves the screenshots the server received
+	before it to Drive (in the background). The moment is recorded first, so it runs once."""
+	if not settings().enabled or not drive_configured():
+		return
+	due = drive_upload_due()
+	if due is None:
+		return
+	frappe.db.set_single_value("Monitoring Settings", "drive_upload_last_at", to_db(utcnow()), update_modified=False)
+	frappe.clear_document_cache("Monitoring Settings", "Monitoring Settings")
+	frappe.db.commit()
+	frappe.enqueue(
+		move_local_screenshots_to_drive,
+		queue="long",
+		job_id="monitoring-move-screenshots",
+		deduplicate=True,
+		cutoff=to_db(due),
+	)
+
+
+def screenshots_on_server() -> int:
+	"""How many screenshot images are kept on the server, waiting to be moved to Drive."""
+	return frappe.db.count("Monitoring Screenshot", [["file_url", "is", "set"], ["drive_file_id", "is", "not set"]])
 
 
 def delete_screenshot_image(shot):

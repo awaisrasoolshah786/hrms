@@ -40,7 +40,7 @@ class MonitoringSettings(Document):
 			if not 10 <= (rule.screenshot_interval_seconds or 0) <= 600:
 				frappe.throw(_("Row {0}: Screenshot Every must be between 10 and 600 seconds.").format(rule.idx))
 
-		self.upload_mode = self.upload_mode or "Upload Times"
+		self.upload_mode = self.upload_mode or "Upload Every"
 		self.upload_interval_seconds = self.upload_interval_seconds or 0
 		if self.upload_interval_seconds and not 30 <= self.upload_interval_seconds <= 86400:
 			frappe.throw(_("Upload Every must be 0 (off) or between 30 seconds and 86400 seconds (one day)."))
@@ -50,6 +50,19 @@ class MonitoringSettings(Document):
 			if key in times:
 				frappe.throw(_("Upload Times row {0}: {1} is listed twice.").format(row.idx, key))
 			times.add(key)
+
+		self.drive_upload_mode = self.drive_upload_mode or "Upload Every"
+		self.drive_upload_interval_seconds = self.drive_upload_interval_seconds or 0
+		if self.drive_upload_interval_seconds and not 60 <= self.drive_upload_interval_seconds <= 86400:
+			frappe.throw(
+				_("Google Drive Upload Every must be 0 (off) or between 60 seconds and 86400 seconds (one day).")
+			)
+		drive_times = set()
+		for row in self.drive_upload_times:
+			key = str(row.upload_time)
+			if key in drive_times:
+				frappe.throw(_("Google Drive Upload Times row {0}: {1} is listed twice.").format(row.idx, key))
+			drive_times.add(key)
 
 		self.slack_employees_mode = self.slack_employees_mode or "All Employees"
 		chosen = set()
@@ -130,7 +143,7 @@ class MonitoringSettings(Document):
 		content = file.get_content()
 		self.desktop_installer_size = len(content)
 		self.desktop_installer_sha256 = hashlib.sha256(content).hexdigest()
-		self.desktop_installer_name = f"Team-Workspace-Setup-{self.desktop_app_version}.exe"
+		self.desktop_installer_name = f"Inflixer-Tracker-Setup-{self.desktop_app_version}.exe"
 
 		old_drive_id = self.desktop_installer_drive_id
 		self.desktop_installer_drive_id = None
@@ -158,7 +171,8 @@ class MonitoringSettings(Document):
 			frappe.delete_doc("File", self.flags.installer_file_to_delete, ignore_permissions=True, force=True)
 			self.flags.installer_file_to_delete = None
 		if drive_configured():
-			# Screenshots kept on the server before Drive was set up move there now, not in an hour.
+			# Screenshots kept on the server before Drive was set up move there now, not in an hour
+			# (with a Google Drive Upload schedule set, they wait for it instead).
 			frappe.enqueue(
 				"hrms.monitoring.storage.move_local_screenshots_to_drive",
 				queue="long",
