@@ -258,11 +258,15 @@ class TestSlackBot(unittest.TestCase):
 		self.assertEqual(reply, "You worked *5h* &lt;!channel&gt;")
 		result = self.requests[1]["messages"][-1]["content"][0]
 		self.assertIn("5h 0m", result["content"])
+		self.assertIn("language and script of the employee's latest message", self.requests[0]["system"])
 		self.assertNotIn("7h 0m", result["content"])
 		self.assertEqual(frappe.session.user, "Administrator")
 
 		self.answer([self.text_reply("Yes.")], text="Sure?")
 		self.assertEqual([m["role"] for m in self.requests[0]["messages"]], ["user", "assistant", "user"])
+		first, _reply, last = (m["content"] for m in self.requests[0]["messages"])
+		self.assertEqual(first, "How much did I work?")  # kept as it was asked
+		self.assertEqual(last, "Sure?" + slack_bot.LANGUAGE_NOTE)
 		self.answer([self.text_reply("Hi Sara.")], slack_user="U_SARA")
 		self.assertEqual(len(self.requests[0]["messages"]), 1)  # nothing of Ali's chat
 
@@ -475,7 +479,10 @@ class TestSlackBot(unittest.TestCase):
 	def test_assigned_task_is_messaged_to_that_employee_only(self):
 		todo = self.add_todo(self.ali, "Fix <the> page", date="2026-12-31")
 		self.assertEqual(self.task_jobs(), [todo.name])
+		self.addCleanup(setattr, frappe.local, "lang", frappe.local.lang)
+		frappe.local.lang = "de"  # whoever assigned it may use HRMS in another language
 		slack_bot.send_task_message(todo.name)
+		self.assertIn("Priority: High", self.sent[0][1]["text"])
 		self.assertEqual([p["channel"] for _m, p in self.sent], ["U_ALI"])
 		self.assertIn("2026-12-31", self.sent[0][1]["text"])
 

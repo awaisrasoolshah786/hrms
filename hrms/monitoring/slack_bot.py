@@ -9,7 +9,7 @@ Slack calls `events` for every message; it checks the signature, answers at once
 to a background job. Chats are not saved in the database: the last few messages stay in the cache for
 an hour, so follow-up questions work.
 
-It also sends private messages: when a task is assigned (ToDo), and each employee's own work reports.
+It answers in the language of the question. It also sends private messages, always in English: when a task is assigned (ToDo), and each employee's own work reports.
 Separate from Slack Reports (hrms.monitoring.slack), which posts to one channel through a webhook.
 """
 
@@ -83,7 +83,12 @@ Today is {today}. A date without a year means the latest one that is not in the 
 
 Worked time is active plus idle time; breaks are not counted in it. Recent hours can lag until the laptop has sent its data.
 
-Reply in the language and script the employee writes in (English, Roman Urdu, ...). Be short and friendly. Use Slack formatting: *bold* and "•" bullets, no headings, no tables, no links."""
+Reply in the language and script of the employee's latest message, whatever language was used earlier in this chat: an English question gets an English answer, a Roman Urdu question (Urdu in Latin letters, like "maine kitna kaam kiya") gets a Roman Urdu answer in Latin letters, never in Hindi or Urdu script. If the language is not clear, reply in English. Be short and friendly. Use Slack formatting: *bold* and "•" bullets, no headings, no tables, no links."""
+
+
+# Sent with each question but not kept in the chat: without it a small model goes on in the language
+# of the earlier messages.
+LANGUAGE_NOTE = "\n\n[Write the whole answer in the language of the message above, not of earlier messages.]"
 
 
 class SlackError(Exception):
@@ -508,7 +513,8 @@ def ask_ai(employee, slack_user: str, question: str) -> str:
 		example_date=example,
 	)
 	try:
-		reply = _ask_first_working_key(system, messages, _tools(employee))
+		asked = [*history, {"role": "user", "content": question + LANGUAGE_NOTE}]
+		reply = _ask_first_working_key(system, asked, _tools(employee))
 	except NoAnswer as error:
 		return str(error)
 
@@ -967,6 +973,7 @@ def on_todo_update(doc, method=None):
 
 def send_task_message(todo: str):
 	"""Background job: tells the employee privately that a task was assigned to them."""
+	frappe.local.lang = "en"  # messages nobody asked for are always in English
 	row = frappe.db.get_value(
 		"ToDo",
 		todo,
@@ -1048,6 +1055,7 @@ def send_scheduled_private_reports():
 
 def send_private_reports(period: str, day: str) -> int:
 	"""Background job: each employee who worked gets their own report as a private message."""
+	frappe.local.lang = "en"  # messages nobody asked for are always in English
 	day = getdate(day)
 	employees = frappe.get_all(
 		"Employee",
