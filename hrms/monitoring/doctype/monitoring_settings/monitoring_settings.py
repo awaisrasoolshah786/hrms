@@ -73,6 +73,13 @@ class MonitoringSettings(Document):
 		if self.slack_employees_mode == "Selected Employees" and not chosen:
 			frappe.throw(_("Slack Reports: choose at least one employee, or pick All Employees."))
 
+		ai_keys = set()
+		for row in self.ai_keys:
+			key = (row.get_password("api_key", raise_exception=False), row.ai_model)
+			if key in ai_keys:
+				frappe.throw(_("AI Keys row {0}: this key is listed twice for {1}.").format(row.idx, row.ai_model))
+			ai_keys.add(key)
+
 		if self.drive_folder_id:
 			self.drive_folder_id = self.drive_folder_id.strip()
 			if not re.fullmatch(r"[A-Za-z0-9_-]{10,100}", self.drive_folder_id):
@@ -85,6 +92,7 @@ class MonitoringSettings(Document):
 		"""New Google Drive or Slack details are tried before they are saved: when they do not
 		work, nothing is saved and the reason is shown. Clearing them is always allowed."""
 		from hrms.monitoring.slack import check_webhook
+		from hrms.monitoring.slack_bot import check_slack, key_problem, missing_keys
 		from hrms.monitoring.storage import check_drive
 
 		drive_fields = ("drive_client_id", "drive_client_secret", "drive_refresh_token", "drive_folder_id")
@@ -100,6 +108,33 @@ class MonitoringSettings(Document):
 				frappe.throw(
 					_("{0} Nothing was saved.").format(result["message"]), title=_("Slack is not working")
 				)
+		if self.slack_bot_enabled and (missing := missing_keys(self)):
+			frappe.throw(
+				_("Slack AI Bot: fill in {0} first, or turn the bot off.").format(", ".join(missing)),
+				title=_("Slack AI Bot"),
+			)
+		problem = check_slack(self)[1] if self.has_value_changed("slack_bot_token") else None
+		if not problem:
+			for row in self.changed_ai_keys():
+				if problem := key_problem(row):
+					problem = _("AI Keys row {0}: {1}").format(row.idx, problem)
+					break
+		if problem:
+			frappe.throw(_("{0} Nothing was saved.").format(problem), title=_("Slack AI Bot is not working"))
+
+	def changed_ai_keys(self) -> list:
+		"""Switched-on AI keys that are new or changed (key, model, or switched on again)."""
+		before = self.get_doc_before_save()
+		saved = {row.name: row for row in before.ai_keys} if before else {}
+
+		def details(row):
+			return row.get_password("api_key", raise_exception=False), row.ai_model, bool(row.enabled)
+
+		return [
+			row
+			for row in self.ai_keys
+			if row.enabled and (row.name not in saved or details(saved[row.name]) != details(row))
+		]
 
 	def require_admin_confirmation(self):
 		"""A save from the browser needs the Administrator password, entered just before it

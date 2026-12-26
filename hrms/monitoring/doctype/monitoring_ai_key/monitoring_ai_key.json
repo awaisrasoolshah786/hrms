@@ -1,0 +1,81 @@
+{
+ "actions": [],
+ "creation": "2026-12-26 14:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "key_name",
+  "ai_model",
+  "api_key",
+  "enabled",
+  "status",
+  "key_hint"
+ ],
+ "fields": [
+  {
+   "fieldname": "key_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "ai_model",
+   "fieldtype": "Select",
+   "label": "AI Model",
+   "options": "gemini-3.8-flash\ngemini-3.5-flash-lite\nclaude-opus-5-6\nclaude-sonnet-5-6\nclaude-haiku-5-5",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Must match the key: a gemini model for a Gemini key, a claude model for a Claude key."
+  },
+  {
+   "fieldname": "api_key",
+   "fieldtype": "Password",
+   "label": "API Key",
+   "length": 500,
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "Gemini: aistudio.google.com. Claude: platform.claude.com."
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Use",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "label": "Status",
+   "is_virtual": 1,
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "key_hint",
+   "fieldtype": "Data",
+   "label": "Key Ends With",
+   "is_virtual": 1,
+   "read_only": 1,
+   "hidden": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-26 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Monitoring",
+ "name": "Monitoring AI Key",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

@@ -262,6 +262,8 @@ doc_events = {
 	"Expense Claim": {"on_submit": "hrms.telemetry.on_expense_claim_submit"},
 	"Attendance Request": {"on_submit": "hrms.telemetry.on_attendance_request_submit"},
 	"Shift Request": {"on_submit": "hrms.telemetry.on_shift_request_submit"},
+	# Slack AI Bot: tells the employee privately when a task is assigned to them
+	"ToDo": {"on_update": "hrms.monitoring.slack_bot.on_todo_update"},
 	"Employee Checkin": {
 		# Check In / Check Out from the website count for attendance like the desktop app's
 		"before_insert": "hrms.monitoring.attendance.before_checkin_insert",
@@ -298,6 +300,7 @@ scheduler_events = {
 	"all": [
 		"hrms.hr.doctype.interview.interview.send_interview_reminder",
 		"hrms.monitoring.slack.send_scheduled_reports",
+		"hrms.monitoring.slack_bot.send_scheduled_private_reports",
 	],
 	"hourly_long": [
 		"hrms.hr.doctype.shift_type.shift_type.update_last_sync_of_checkin",

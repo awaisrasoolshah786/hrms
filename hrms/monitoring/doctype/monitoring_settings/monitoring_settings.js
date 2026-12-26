@@ -164,6 +164,8 @@ frappe.ui.form.on("Monitoring Settings", {
 			);
 		}
 		show_slack_employees(frm);
+		show_slack_bot_setup(frm);
+		show_ai_keys(frm);
 		show_employee_upload_button(frm);
 		remember_saved_settings(frm);
 
@@ -259,12 +261,19 @@ function limit_employee_rules_height(frm) {
 	}
 }
 
-const SECRET_FIELDS =["signout_password", "drive_client_secret", "drive_refresh_token", "slack_webhook_url"];
+const SECRET_FIELDS = [
+	"signout_password",
+	"drive_client_secret",
+	"drive_refresh_token",
+	"slack_webhook_url",
+	"slack_bot_token",
+	"slack_signing_secret",
+];
 
 // A badge beside the "Google Drive" and "Slack Reports" headings: green when it works, red when
 // it does not, gray when not set up. The reason is a line at the top of the section. Clicking the
 // badge checks again now (otherwise the server reuses a check up to 5 minutes old).
-const CONNECTION_SECTIONS = { drive: "drive_section", slack: "slack_section" };
+const CONNECTION_SECTIONS = { drive: "drive_section", slack: "slack_section", slack_bot: "slack_bot_section" };
 const CONNECTION_BADGES = {
 	checking: { color: "blue", label: __("Checking...") },
 	ok: { color: "green", label: __("Active") },
@@ -321,6 +330,7 @@ function show_connection_status(frm, refresh = false) {
 				const result = status[key] || {};
 				render(key, result.state, result.message);
 			});
+			show_ai_key_statuses(frm, (status.slack_bot || {}).keys);
 		})
 		.catch(() =>
 			Object.keys(parts).forEach((key) => render(key, "error", __("Could not check the connection."))),
@@ -466,6 +476,122 @@ function show_slack_employees(frm) {
 	);
 }
 
+// Slack AI Bot: the setup steps across the top of the section, with a button that copies the Slack
+// app manifest (name, permissions and this site's event address), so nothing is typed by hand.
+function show_slack_bot_setup(frm) {
+	const help = frm.fields_dict.slack_bot_help;
+	if (!help || !help.$wrapper) return;
+	help.$wrapper
+		.prependTo(help.$wrapper.closest(".section-body"))
+		.css({ "flex-basis": "100%", width: "100%", padding: "0 var(--padding-md, 15px)" });
+
+	// The checkbox on its own line, then Bot Token | Signing Secret, the AI Keys table across the
+	// section, and the other checkboxes two per row. A grid, so both inputs of a row start at the same height even when a help
+	// text wraps. Moving the controls' own elements keeps their events.
+	add_settings_style();
+	const $section_body = help.$wrapper.closest(".section-body");
+	let $grid = $section_body.children(".em-bot-grid");
+	if (!$grid.length) $grid = $(`<div class="em-bot-grid"></div>`).insertAfter(help.$wrapper);
+	$grid.append(
+		[
+			"slack_bot_enabled",
+			"slack_bot_token",
+			"slack_signing_secret",
+			"ai_keys",
+			"slack_bot_task_messages",
+			"slack_bot_daily_enabled",
+			"slack_bot_weekly_enabled",
+			"slack_bot_monthly_enabled",
+			"slack_bot_report_time",
+		].map((fieldname) => frm.fields_dict[fieldname].wrapper),
+	);
+
+	if (help.$wrapper.children(".em-bot-help").length) return;
+	const $help = $(`<div class="em-bot-help small text-muted" style="margin-bottom: 16px">
+		<div>${__(
+			"Employees chat with the bot in a private Slack message. Each one sees only their own work hours, attendance, leave and tasks. Their question and that data are sent to the chosen AI (Claude or Gemini) to write the answer.",
+		)}</div>
+		<div style="margin-top: 6px"><b>${__("Gemini's free tier is for tests only:")}</b> ${__(
+			"Google may read what is sent and use it to improve its products. Before real employees use the bot, turn on billing for every Gemini key or use Claude keys.",
+		)}</div>
+		<ol style="padding-left: 18px; margin: 8px 0">
+			<li>${__("Press Copy Slack App Manifest. Open api.slack.com/apps > Create New App > From a manifest, and paste it.")}</li>
+			<li>${__("In Slack, press Install to Workspace. Copy the Bot User OAuth Token (OAuth & Permissions) and the Signing Secret (Basic Information) into the fields below.")}</li>
+			<li>${__("Create an AI key: Gemini at aistudio.google.com/apikey, or Claude at platform.claude.com. Add it to AI Keys below with the AI Model that matches it; add more keys as a backup. Turn the bot on and press Save.")}</li>
+			<li>${__("Back in Slack, open Event Subscriptions and verify the Request URL (Retry), then save.")}</li>
+		</ol>
+		<div style="margin-bottom: 8px">${__("Request URL")}: <code class="em-bot-url"></code></div>
+		<button type="button" class="btn btn-default btn-sm">${__("Copy Slack App Manifest")}</button>
+	</div>`).appendTo(help.$wrapper);
+	frappe.xcall("hrms.monitoring.api.slack_bot_setup").then((setup) => {
+		$help.find(".em-bot-url").text(setup.events_url);
+		$help.find("button").on("click", () => frappe.utils.copy_to_clipboard(setup.manifest));
+	});
+}
+
+// AI Keys: a saved key shows as dots and its last 4 characters, and Status as a green or red pill.
+function show_ai_keys(frm) {
+	const grid = frm.fields_dict.ai_keys && frm.fields_dict.ai_keys.grid;
+	if (!grid) return;
+	const formatters = {
+		// never the key itself, also while a new one is typed but not saved yet
+		api_key: (value) => (value ? "••••••••" : ""),
+		status: (value) =>
+			value
+				? `<span class="indicator-pill ${value === "Active" ? "green" : value.includes("limit") ? "orange" : "red"}">${__(value)}</span>`
+				: "",
+	};
+	Object.entries(formatters).forEach(([fieldname, formatter]) => {
+		const df = frappe.meta.get_docfield("Monitoring AI Key", fieldname);
+		if (df) df.formatter = formatter;
+	});
+	if (!grid.__em_ai_keys_wrapped) {
+		grid.__em_ai_keys_wrapped = true;
+		const refresh = grid.refresh.bind(grid);
+		grid.refresh = (...args) => {
+			const result = refresh(...args);
+			draw_ai_keys(grid);
+			return result;
+		};
+		// these are keys, not passwords: no strength bar while typing
+		grid.wrapper.on("focusin", () =>
+			(grid.grid_rows || []).forEach((row) => {
+				const control = row.on_grid_fields_dict && row.on_grid_fields_dict.api_key;
+				if (control && control.disable_password_checks) control.disable_password_checks();
+			}),
+		);
+	}
+	add_row_delete_buttons(frm, "ai_keys");
+	grid.refresh();
+}
+
+function draw_ai_keys(grid) {
+	(grid.grid_rows || []).forEach((row) => {
+		if (!row || !row.doc || !row.columns || !row._format_static_value) return;
+		if (!row.__em_ai_key) {
+			row.__em_ai_key = true;
+			const format = row._format_static_value.bind(row);
+			row._format_static_value = (value, df, doc) => {
+				const text = format(value, df, doc);
+				const saved = df.fieldname === "api_key" && /^\*+$/.test(value || "") && row.doc.key_hint;
+				return saved ? `${text}${frappe.utils.escape_html(row.doc.key_hint)}` : text;
+			};
+		}
+		row.refresh_field("api_key");
+	});
+}
+
+// Status is worked out on the server and can change at any time, so it is not part of the form's data.
+function show_ai_key_statuses(frm, statuses) {
+	const grid = frm.fields_dict.ai_keys && frm.fields_dict.ai_keys.grid;
+	if (!grid || !statuses) return;
+	(grid.grid_rows || []).forEach((row) => {
+		if (!row || !row.doc || !(row.doc.name in statuses)) return;
+		row.doc.status = statuses[row.doc.name];
+		row.refresh_field("status");
+	});
+}
+
 // Data Retention: its own "Save" for the two "Keep ... For (days)" values (Administrator password,
 // the rest of the form is not saved), then "Employee Data Upload", which opens a card with a row per
 // active employee: ID, name, when HRMS last received their data, and an "Upload Now" button that
@@ -554,7 +680,7 @@ function settings_snapshot(doc) {
 		if (key.startsWith("__") || ["modified", "keep_detail_days", "keep_summary_days"].includes(key)) return;
 		const value = doc[key];
 		copy[key] = Array.isArray(value)
-			? value.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("__") && k !== "modified")))
+			? value.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith("__") && !["modified", "status", "key_hint"].includes(k))))
 			: value;
 	});
 	return copy;
@@ -739,6 +865,13 @@ function add_settings_style() {
 			display: flex !important; flex-wrap: wrap; column-gap: 30px; padding: 0 var(--padding-md, 15px); }
 		.em-slack-checks > * { flex: 1 1 200px !important; min-width: 0; width: auto !important;
 			max-width: none !important; }
+		/* Slack AI Bot: inputs two per row, one per row on a phone */
+		.em-bot-grid { flex: 0 0 100% !important; width: 100% !important; max-width: 100% !important;
+			display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 30px;
+			align-items: start; padding: 0 var(--padding-md, 15px); }
+		.em-bot-grid > * { min-width: 0; width: auto !important; max-width: none !important; }
+		.em-bot-grid > [data-fieldname="slack_bot_enabled"], .em-bot-grid > [data-fieldname="ai_keys"] { grid-column: 1 / -1; }
+		@media (max-width: 767px) { .em-bot-grid { grid-template-columns: minmax(0, 1fr); } }
 		/* the eye in secret fields: no focus box around it after a click */
 		.em-password-eye, .em-password-eye:focus, .em-password-eye:focus-visible, .em-password-eye:active {
 			outline: none !important; box-shadow: none !important; border: 0 !important; background: none !important; }

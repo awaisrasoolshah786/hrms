@@ -234,7 +234,14 @@ def save_confirmation_key(user: str) -> str:
 
 
 # The secret (Password) fields of Monitoring Settings. The browser only ever gets "*****" for them.
-SECRET_FIELDS = ("signout_password", "drive_client_secret", "drive_refresh_token", "slack_webhook_url")
+SECRET_FIELDS = (
+	"signout_password",
+	"drive_client_secret",
+	"drive_refresh_token",
+	"slack_webhook_url",
+	"slack_bot_token",
+	"slack_signing_secret",
+)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -390,20 +397,29 @@ def clear_connection_status():
 
 @frappe.whitelist()
 def connection_status(refresh: int = 0) -> dict:
-	"""Whether Google Drive and the Slack webhook work, for the green / red badges in Monitoring
-	Settings: {"drive": {"state", "message"}, "slack": {...}}. `refresh` checks again now."""
+	"""Whether Google Drive, the Slack webhook and the Slack AI Bot work, for the green / red badges in
+	Monitoring Settings: {"drive": {"state", "message"}, "slack": {...}, "slack_bot": {...}}.
+	`refresh` checks again now. slack_bot also has "keys", the status of each AI key, always as it is now."""
 	from hrms.monitoring.slack import check_webhook
+	from hrms.monitoring.slack_bot import check_bot, key_statuses
 	from hrms.monitoring.storage import check_drive
 
 	require_hr()
 	frappe.has_permission("Monitoring Settings", "read", throw=True)
-	if not cint(refresh):
-		cached = frappe.cache.get_value(CONNECTION_STATUS_KEY)
-		if cached:
-			return cached
-	result = {"drive": check_drive(), "slack": check_webhook()}
-	frappe.cache.set_value(CONNECTION_STATUS_KEY, result, expires_in_sec=CONNECTION_STATUS_SECONDS)
-	return result
+	result = None if cint(refresh) else frappe.cache.get_value(CONNECTION_STATUS_KEY)
+	if not result or "slack_bot" not in result:
+		result = {"drive": check_drive(), "slack": check_webhook(), "slack_bot": check_bot()}
+		frappe.cache.set_value(CONNECTION_STATUS_KEY, result, expires_in_sec=CONNECTION_STATUS_SECONDS)
+	return {**result, "slack_bot": {**result["slack_bot"], "keys": key_statuses()}}
+
+
+@frappe.whitelist()
+def slack_bot_setup() -> dict:
+	"""For the Slack AI Bot section: the manifest that creates the Slack app, and its event address."""
+	from hrms.monitoring.slack_bot import app_manifest, events_url
+
+	require_hr()
+	return {"manifest": frappe.as_json(app_manifest()), "events_url": events_url()}
 
 
 @frappe.whitelist(methods=["POST"])
